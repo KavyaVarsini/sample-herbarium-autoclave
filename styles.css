@@ -235,6 +235,19 @@ body {
 
 .status-banner {
   color: var(--parchment);
+  transition: color 0.15s ease;
+}
+
+.status-banner.alert-danger {
+  color: #f0958a;
+}
+
+.status-banner.alert-warn {
+  color: #f5cd88;
+}
+
+.status-banner.alert-ok {
+  color: var(--clean);
 }
 
 .status-banner strong {

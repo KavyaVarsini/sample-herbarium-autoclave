@@ -318,9 +318,38 @@ export class HerbariumGame {
 
     if (this.hud.level) this.hud.level.textContent = String(this.state.level);
     if (this.hud.archived) this.hud.archived.textContent = `${archived} / ${this.state.trays.length}`;
+    if (this.hud.tide) {
+      const rem = Math.max(0, Math.ceil(this.state.tideDuration - this.state.tideTimer));
+      const label = this.state.tidePhase === 'flood' ? 'FLOOD →' : '← EBB';
+      this.hud.tide.textContent = `${label} ${rem}s`;
+      this.hud.tide.style.color = this.state.tidePhase === 'flood' ? '#76d49f' : '#f2b45c';
+    }
+    if (this.hud.faults) {
+      this.hud.faults.textContent =
+        this.state.maxFaults < 99
+          ? `${this.state.contaminationFaults} / ${this.state.maxFaults}`
+          : String(this.state.contaminationFaults);
+      this.hud.faults.style.color = this.state.contaminationFaults > 0 ? '#f0958a' : '#f0e8d5';
+    }
     if (this.hud.cycles) this.hud.cycles.textContent = String(this.state.cycles);
-    if (this.hud.pressure) this.hud.pressure.textContent = `${peakPressure} kPa`;
-    if (this.hud.status) this.hud.status.textContent = this.state.statusMessage;
+    if (this.hud.pressure) {
+      this.hud.pressure.textContent = `${peakPressure} kPa`;
+      this.hud.pressure.style.color =
+        peakPressure >= 195 ? '#f0958a' : peakPressure >= 165 ? '#f2b45c' : '#f0e8d5';
+    }
+    if (this.hud.status) {
+      const msg = this.state.statusMessage;
+      this.hud.status.textContent = msg;
+      this.hud.status.classList.remove('alert-danger', 'alert-warn', 'alert-ok');
+      const lower = msg.toLowerCase();
+      if (lower.includes('fault') || lower.includes('failed') || lower.includes('invalid') || lower.includes('contaminated')) {
+        this.hud.status.classList.add('alert-danger');
+      } else if (lower.includes('ebb') || lower.includes('over-pressure') || lower.includes('under-pressure') || lower.includes('spore')) {
+        this.hud.status.classList.add('alert-warn');
+      } else if (lower.includes('complete') || lower.includes('sterilized cleanly') || lower.includes('archived')) {
+        this.hud.status.classList.add('alert-ok');
+      }
+    }
     if (this.hud.levelButtons) {
       for (const btn of this.hud.levelButtons) {
         const lvl = Number(btn.dataset.level);

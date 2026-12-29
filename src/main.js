@@ -9,6 +9,8 @@ function bootstrap() {
   const hud = {
     level: document.getElementById('hud-level'),
     archived: document.getElementById('hud-archived'),
+    tide: document.getElementById('hud-tide'),
+    faults: document.getElementById('hud-faults'),
     cycles: document.getElementById('hud-cycles'),
     pressure: document.getElementById('hud-pressure'),
     status: document.getElementById('hud-status'),
