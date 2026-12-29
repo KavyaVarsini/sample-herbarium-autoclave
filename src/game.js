@@ -110,6 +110,9 @@ export class HerbariumGame {
     let anyChanged = false;
     const tideDir = this.state.tidePhase === 'flood' ? 1 : -1;
     for (const chamber of this.state.chambers) {
+      if (chamber.errorFlash && chamber.errorFlash > 0) {
+        chamber.errorFlash = Math.max(0, chamber.errorFlash - dt);
+      }
       if (chamber.state === 'sterilizing') {
         chamber.progress += dt / chamber.duration;
         chamber.temperature = Math.min(125, chamber.temperature + dt * 32);
@@ -356,9 +359,35 @@ export class HerbariumGame {
     this.syncHud();
   }
 
+  validateChamberConfig(chamber, tray) {
+    if (!chamber || !tray) {
+      return { valid: false, reason: 'Load a sealed flora tray first.' };
+    }
+    if (!chamber.valve.open) {
+      return { valid: false, reason: `${chamber.label} valve is CLOSED — press [V] to open.` };
+    }
+    if (!chamber.alignment.aligned) {
+      return { valid: false, reason: `${chamber.label} tray is OFFSET — press [A] to align.` };
+    }
+    if (chamber.targetPressure < tray.safeMinKpa) {
+      return {
+        valid: false,
+        reason: `Under-pressure (${Math.round(chamber.targetPressure)} kPa) — ${tray.name} needs ${tray.safeMinKpa}–${tray.safeMaxKpa} kPa.`,
+      };
+    }
+    if (chamber.targetPressure > tray.safeMaxKpa) {
+      return {
+        valid: false,
+        reason: `Over-pressure (${Math.round(chamber.targetPressure)} kPa) — ${tray.name} needs ${tray.safeMinKpa}–${tray.safeMaxKpa} kPa.`,
+      };
+    }
+    return { valid: true, reason: null };
+  }
+
   cycleChamber(chamber) {
     if (!chamber) return false;
     if (!chamber.trayId) {
+      chamber.errorFlash = 1.0;
       this.state.statusMessage = `${chamber.label} is empty — load a sealed flora tray first.`;
       this.syncHud();
       return false;
@@ -376,13 +405,15 @@ export class HerbariumGame {
       }
     }
     const trayInChamber = this.state.trays.find((t) => t.id === chamber.trayId);
-    if (!chamber.valve.open || !chamber.alignment.aligned) {
+    const check = this.validateChamberConfig(chamber, trayInChamber);
+    if (!check.valid) {
+      chamber.errorFlash = 1.25;
       chamber.state = 'contaminated';
       if (trayInChamber) {
         trayInChamber.state = 'contaminated';
         trayInChamber.spores = Math.max(trayInChamber.spores, 4);
       }
-      this.state.statusMessage = `${chamber.label} fault! Open valve [V] and align tray [A] before sterilizing.`;
+      this.state.statusMessage = `Invalid config: ${check.reason}`;
       this.syncHud();
       return false;
     }

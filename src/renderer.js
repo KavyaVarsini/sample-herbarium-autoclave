@@ -436,6 +436,14 @@ function drawChambers(ctx, state) {
       ctx.stroke();
     }
 
+    // Error flash ring for invalid configuration / unsafe pressure
+    if (chamber.errorFlash && chamber.errorFlash > 0) {
+      ctx.strokeStyle = `rgba(212, 106, 94, ${Math.min(1, chamber.errorFlash)})`;
+      ctx.lineWidth = 5;
+      roundRect(ctx, chamber.x - 8, chamber.y - 8, chamber.w + 16, chamber.h + 16, 24);
+      ctx.stroke();
+    }
+
     // Base shadow on bench
     ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
     roundRect(ctx, chamber.x + 6, chamber.y + chamber.h - 14, chamber.w - 12, 24, 12);
