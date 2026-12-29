@@ -54,10 +54,26 @@
           <button class="lvl-btn" data-level="3" type="button">L3</button>
           <button class="lvl-btn" data-level="4" type="button">L4</button>
         </div>
+        <button id="btn-pause" class="btn btn-secondary" type="button">Pause</button>
         <button id="btn-cycle-all" class="btn btn-primary" type="button">Seal &amp; Cycle</button>
         <button id="btn-reset" class="btn btn-secondary" type="button">Reset</button>
       </div>
     </header>
+
+    <!-- Game State Overlay (Start Menu / Pause / Victory / Failure) -->
+    <div id="overlay-screen" class="overlay-backdrop" role="dialog" aria-modal="true">
+      <div class="overlay-card">
+        <p id="overlay-kicker" class="overlay-kicker">Botanical Glass Conservatory</p>
+        <h2 id="overlay-title" class="overlay-title">Herbarium Autoclave</h2>
+        <p id="overlay-body" class="overlay-body">
+          Load sealed flora trays into brass autoclave chambers, tune pressure to each specimen's safe band, watch the tide currents, and protect trays from spore drift.
+        </p>
+        <div class="overlay-actions">
+          <button id="overlay-primary" class="btn btn-primary" type="button">Start Lab</button>
+          <button id="overlay-secondary" class="btn btn-secondary" type="button" hidden>Restart</button>
+        </div>
+      </div>
+    </div>
 
     <footer id="hud-bottom" class="hud-footer">
       <div id="hud-status" class="status-banner">

@@ -26,9 +26,83 @@ export class HerbariumGame {
     };
 
     this.state = this.createInitialState(1);
+    this.mode = 'menu'; // 'menu' | 'playing' | 'paused' | 'victory' | 'failed'
     this.bindEvents();
     this.resize();
     this.syncHud();
+    this.syncOverlay();
+  }
+
+  setMode(mode) {
+    this.mode = mode;
+    this.syncOverlay();
+  }
+
+  togglePause() {
+    if (this.mode === 'playing') {
+      this.setMode('paused');
+    } else if (this.mode === 'paused') {
+      this.setMode('playing');
+    }
+  }
+
+  handleOverlayPrimary() {
+    if (this.mode === 'menu' || this.mode === 'paused') {
+      this.setMode('playing');
+    } else if (this.mode === 'victory') {
+      if (this.state.level < MAX_LEVEL) {
+        this.nextLevel();
+      } else {
+        this.selectLevel(1);
+      }
+      this.setMode('playing');
+    } else if (this.mode === 'failed') {
+      this.reset();
+      this.setMode('playing');
+    }
+  }
+
+  syncOverlay() {
+    if (!this.hud.overlay) return;
+    if (this.mode === 'playing') {
+      this.hud.overlay.classList.add('hidden');
+      if (this.hud.btnPause) this.hud.btnPause.textContent = 'Pause';
+      return;
+    }
+    this.hud.overlay.classList.remove('hidden');
+    if (this.hud.btnPause) {
+      this.hud.btnPause.textContent = this.mode === 'paused' ? 'Resume' : 'Pause';
+    }
+
+    if (this.mode === 'menu') {
+      this.hud.overlayKicker.textContent = 'Botanical Glass Conservatory';
+      this.hud.overlayTitle.textContent = 'Herbarium Autoclave';
+      this.hud.overlayBody.textContent =
+        'Load sealed flora trays into brass autoclave chambers, tune pressure to each specimen’s safe band, watch the tide currents, and protect trays from spore drift.';
+      this.hud.overlayPrimary.textContent = 'Start Lab';
+      this.hud.overlaySecondary.hidden = true;
+    } else if (this.mode === 'paused') {
+      this.hud.overlayKicker.textContent = `Level ${this.state.level} Paused`;
+      this.hud.overlayTitle.textContent = 'Lab Paused';
+      this.hud.overlayBody.textContent = 'Timers, pressure flow, and spore-drift hazards are frozen.';
+      this.hud.overlayPrimary.textContent = 'Resume';
+      this.hud.overlaySecondary.hidden = false;
+      this.hud.overlaySecondary.textContent = 'Restart Level';
+    } else if (this.mode === 'victory') {
+      const hasNext = this.state.level < MAX_LEVEL;
+      this.hud.overlayKicker.textContent = 'Sterilization Complete';
+      this.hud.overlayTitle.textContent = `Level ${this.state.level} Cleared!`;
+      this.hud.overlayBody.textContent = `All specimens preserved in ${this.state.cycles} cycle${this.state.cycles === 1 ? '' : 's'}. Progress has been saved.`;
+      this.hud.overlayPrimary.textContent = hasNext ? `Next Level (L${this.state.level + 1})` : 'Replay from L1';
+      this.hud.overlaySecondary.hidden = false;
+      this.hud.overlaySecondary.textContent = 'Replay Level';
+    } else if (this.mode === 'failed') {
+      this.hud.overlayKicker.textContent = 'Contamination Limit Reached';
+      this.hud.overlayTitle.textContent = `Level ${this.state.level} Failed`;
+      this.hud.overlayBody.textContent = `${this.state.contaminationFaults} / ${this.state.maxFaults} contamination faults reached. Check valves, alignment, and pressure bands before cycling.`;
+      this.hud.overlayPrimary.textContent = 'Retry Level';
+      this.hud.overlaySecondary.hidden = true;
+    }
   }
 
   loadProgress() {
@@ -64,7 +138,9 @@ export class HerbariumGame {
       return;
     }
     this.state = this.createInitialState(level);
+    this.mode = 'playing';
     this.syncHud();
+    this.syncOverlay();
   }
 
   createInitialState(level = 1) {
@@ -128,12 +204,16 @@ export class HerbariumGame {
 
   reset() {
     this.state = this.createInitialState(this.state.level);
+    this.mode = 'playing';
     this.syncHud();
+    this.syncOverlay();
   }
 
   nextLevel() {
     this.state = this.createInitialState(this.state.level + 1);
+    this.mode = 'playing';
     this.syncHud();
+    this.syncOverlay();
   }
 
   sealAndCycleAll() {
@@ -159,6 +239,7 @@ export class HerbariumGame {
   }
 
   update(dt) {
+    if (this.mode !== 'playing') return;
     this.state.time += dt;
 
     // Periodic tide current cycle (flood <-> ebb)
@@ -417,6 +498,7 @@ export class HerbariumGame {
     if (this.state.contaminationFaults >= this.state.maxFaults) {
       this.state.levelFailed = true;
       this.state.statusMessage = `Batch Failed (${this.state.contaminationFaults}/${this.state.maxFaults} faults): ${reason} Press [R] or Reset to retry.`;
+      this.setMode('failed');
     } else {
       const limitStr = this.state.maxFaults < 99 ? ` (${this.state.contaminationFaults}/${this.state.maxFaults} faults)` : '';
       this.state.statusMessage = `${reason}${limitStr}`;
@@ -451,6 +533,7 @@ export class HerbariumGame {
         this.progress.unlockedLevel = lvl + 1;
       }
       this.saveProgress();
+      this.setMode('victory');
 
       if (lvl === 1) {
         this.state.statusMessage =

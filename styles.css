@@ -313,3 +313,61 @@ body {
     display: none;
   }
 }
+
+/* Modal Overlay (Start / Pause / Victory / Failure) */
+.overlay-backdrop {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(10, 20, 16, 0.58);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  z-index: 25;
+  transition: opacity 0.18s ease;
+}
+
+.overlay-backdrop.hidden {
+  display: none;
+}
+
+.overlay-card {
+  width: min(440px, 90vw);
+  padding: 28px 30px;
+  background: rgba(18, 34, 28, 0.94);
+  border: 1.5px solid var(--brass);
+  border-radius: 16px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+  text-align: center;
+}
+
+.overlay-kicker {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--verdigris);
+  margin-bottom: 6px;
+}
+
+.overlay-title {
+  font-family: var(--font-serif);
+  font-size: 26px;
+  color: var(--brass-bright);
+  margin-bottom: 12px;
+}
+
+.overlay-body {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--parchment);
+  opacity: 0.9;
+  margin-bottom: 22px;
+}
+
+.overlay-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}

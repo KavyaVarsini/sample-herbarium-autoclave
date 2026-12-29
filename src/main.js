@@ -15,10 +15,27 @@ function bootstrap() {
     pressure: document.getElementById('hud-pressure'),
     status: document.getElementById('hud-status'),
     levelButtons: Array.from(document.querySelectorAll('.lvl-btn')),
+    btnPause: document.getElementById('btn-pause'),
+    overlay: document.getElementById('overlay-screen'),
+    overlayKicker: document.getElementById('overlay-kicker'),
+    overlayTitle: document.getElementById('overlay-title'),
+    overlayBody: document.getElementById('overlay-body'),
+    overlayPrimary: document.getElementById('overlay-primary'),
+    overlaySecondary: document.getElementById('overlay-secondary'),
   };
 
   const game = new HerbariumGame(canvas, hud);
   game.start();
+
+  if (hud.btnPause) {
+    hud.btnPause.addEventListener('click', () => game.togglePause());
+  }
+  if (hud.overlayPrimary) {
+    hud.overlayPrimary.addEventListener('click', () => game.handleOverlayPrimary());
+  }
+  if (hud.overlaySecondary) {
+    hud.overlaySecondary.addEventListener('click', () => game.reset());
+  }
 
   for (const btn of hud.levelButtons) {
     btn.addEventListener('click', () => {
