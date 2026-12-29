@@ -509,9 +509,23 @@ function drawChambers(ctx, state) {
     roundRect(ctx, bayX, bayY, bayW, bayH, 10);
     ctx.fill();
 
-    // Heating coils when sterilizing
+    // Heating coils when sterilizing + soft radial glow
     if (chamber.state === 'sterilizing') {
       const pulse = 0.65 + Math.sin(state.time * 10) * 0.25;
+      const glow = ctx.createRadialGradient(
+        bayX + bayW / 2,
+        bayY + bayH / 2,
+        12,
+        bayX + bayW / 2,
+        bayY + bayH / 2,
+        bayW * 0.6
+      );
+      glow.addColorStop(0, `rgba(242, 180, 92, ${0.2 * pulse})`);
+      glow.addColorStop(1, 'rgba(242, 180, 92, 0)');
+      ctx.fillStyle = glow;
+      roundRect(ctx, bayX, bayY, bayW, bayH, 10);
+      ctx.fill();
+
       ctx.strokeStyle = `rgba(242, 180, 92, ${pulse})`;
       ctx.lineWidth = 3;
       for (let i = 0; i < 3; i++) {
@@ -521,6 +535,20 @@ function drawChambers(ctx, state) {
         ctx.lineTo(bayX + bayW - 16, cy);
         ctx.stroke();
       }
+    } else if (chamber.state === 'complete') {
+      const cleanGlow = ctx.createRadialGradient(
+        bayX + bayW / 2,
+        bayY + bayH / 2,
+        10,
+        bayX + bayW / 2,
+        bayY + bayH / 2,
+        bayW * 0.55
+      );
+      cleanGlow.addColorStop(0, 'rgba(118, 212, 159, 0.22)');
+      cleanGlow.addColorStop(1, 'rgba(118, 212, 159, 0)');
+      ctx.fillStyle = cleanGlow;
+      roundRect(ctx, bayX, bayY, bayW, bayH, 10);
+      ctx.fill();
     }
 
     // Glass porthole door sheen when sealed
@@ -652,13 +680,22 @@ function drawFloraTray(ctx, tray, time, isSelected, isHovered) {
   ctx.lineWidth = isSelected ? 3 : 2;
   ctx.stroke();
 
-  // Sealed glass lid tint
+  // Sealed glass lid tint + subtle diagonal glass specular sheen
   ctx.fillStyle =
     tray.state === 'sterile'
       ? 'rgba(118, 212, 159, 0.14)'
       : 'rgba(205, 232, 222, 0.08)';
   roundRect(ctx, tray.x + 6, tray.y + 6, tray.w - 12, tray.h - 12, 8);
   ctx.fill();
+
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.moveTo(tray.x + 18, tray.y + 12);
+  ctx.lineTo(tray.x + 38, tray.y + 12);
+  ctx.stroke();
+  ctx.restore();
 
   // Specimen botanical illustration
   const cx = tray.x + tray.w / 2;
