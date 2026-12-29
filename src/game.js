@@ -90,12 +90,27 @@ export class HerbariumGame {
       this.hud.overlaySecondary.textContent = 'Restart Level';
     } else if (this.mode === 'victory') {
       const hasNext = this.state.level < MAX_LEVEL;
-      this.hud.overlayKicker.textContent = 'Sterilization Complete';
-      this.hud.overlayTitle.textContent = `Level ${this.state.level} Cleared!`;
-      this.hud.overlayBody.textContent = `All specimens preserved in ${this.state.cycles} cycle${this.state.cycles === 1 ? '' : 's'}. Progress has been saved.`;
-      this.hud.overlayPrimary.textContent = hasNext ? `Next Level (L${this.state.level + 1})` : 'Replay from L1';
-      this.hud.overlaySecondary.hidden = false;
-      this.hud.overlaySecondary.textContent = 'Replay Level';
+      if (hasNext) {
+        this.hud.overlayKicker.textContent = 'Sterilization Complete';
+        this.hud.overlayTitle.textContent = `Level ${this.state.level} Cleared!`;
+        this.hud.overlayBody.textContent = `All specimens preserved in ${this.state.cycles} cycle${this.state.cycles === 1 ? '' : 's'}. Progress has been saved.`;
+        this.hud.overlayPrimary.textContent = `Next Level (L${this.state.level + 1})`;
+        this.hud.overlaySecondary.hidden = false;
+        this.hud.overlaySecondary.textContent = 'Replay Level';
+      } else {
+        const totalCleared = this.progress.completedLevels.length;
+        const totalBestCycles = Object.values(this.progress.bestCycles).reduce(
+          (sum, val) => sum + (Number(val) || 0),
+          0
+        );
+        this.hud.overlayKicker.textContent = 'Grand Herbarium Conservatory';
+        this.hud.overlayTitle.textContent = 'Campaign Complete!';
+        this.hud.overlayBody.textContent =
+          `Mastered ${totalCleared} / ${MAX_LEVEL} stages with a combined best of ${totalBestCycles} cycle${totalBestCycles === 1 ? '' : 's'}. Final stage cleared in ${this.state.cycles} cycle${this.state.cycles === 1 ? '' : 's'}.`;
+        this.hud.overlayPrimary.textContent = 'Replay Campaign (L1)';
+        this.hud.overlaySecondary.hidden = false;
+        this.hud.overlaySecondary.textContent = 'Replay Final Stage';
+      }
     } else if (this.mode === 'failed') {
       this.hud.overlayKicker.textContent = 'Contamination Limit Reached';
       this.hud.overlayTitle.textContent = `Level ${this.state.level} Failed`;
