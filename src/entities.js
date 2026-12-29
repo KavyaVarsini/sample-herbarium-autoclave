@@ -60,6 +60,7 @@ export class AutoclaveChamber {
     this.duration = 4.0;
     this.temperature = 24;
     this.pressure = 101;
+    this.targetPressure = 150;
     this.doorOpen = 1; // 0 = sealed, 1 = open
     this.valve = new PressureValve(slot.id, slot.x + slot.w / 2 + 18, 246);
     this.alignment = new AlignmentControl(slot.id, slot.x + 18, slot.y + slot.h + 10);
@@ -85,6 +86,8 @@ export class FloraTray {
     this.accent = specimen.accent;
     this.targetTemp = specimen.targetTemp;
     this.cycleDuration = specimen.cycleDuration;
+    this.safeMinKpa = specimen.safeMinKpa ?? 125;
+    this.safeMaxKpa = specimen.safeMaxKpa ?? 185;
     this.x = slot.x;
     this.y = slot.y;
     this.homeX = slot.x;

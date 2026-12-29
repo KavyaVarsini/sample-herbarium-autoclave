@@ -37,6 +37,8 @@ export const SPECIMENS = [
     accent: '#2f7a53',
     targetTemp: 121,
     cycleDuration: 4.0,
+    safeMinKpa: 130,
+    safeMaxKpa: 165,
   },
   {
     id: 'orchid',
@@ -45,6 +47,8 @@ export const SPECIMENS = [
     accent: '#8a4c7a',
     targetTemp: 118,
     cycleDuration: 4.5,
+    safeMinKpa: 120,
+    safeMaxKpa: 150,
   },
   {
     id: 'moss',
@@ -53,6 +57,8 @@ export const SPECIMENS = [
     accent: '#5d7c2b',
     targetTemp: 121,
     cycleDuration: 3.5,
+    safeMinKpa: 140,
+    safeMaxKpa: 180,
   },
   {
     id: 'spore',
@@ -61,6 +67,8 @@ export const SPECIMENS = [
     accent: '#3b7a77',
     targetTemp: 125,
     cycleDuration: 5.0,
+    safeMinKpa: 160,
+    safeMaxKpa: 200,
   },
 ];
 
