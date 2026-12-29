@@ -402,7 +402,16 @@ function drawArchiveShelf(ctx, state) {
 function drawChambers(ctx, state) {
   for (const chamber of state.chambers) {
     const isHovered = chamber.id === state.hoverChamberId;
+    const isSelected = chamber.id === state.selectedChamberId;
     ctx.save();
+
+    // Subtle selection halo behind active chamber
+    if (isSelected) {
+      ctx.strokeStyle = 'rgba(231, 202, 132, 0.5)';
+      ctx.lineWidth = 4;
+      roundRect(ctx, chamber.x - 5, chamber.y - 5, chamber.w + 10, chamber.h + 10, 22);
+      ctx.stroke();
+    }
 
     // Base shadow on bench
     ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';

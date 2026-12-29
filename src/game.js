@@ -36,13 +36,14 @@ export class HerbariumGame {
       trays: createFloraTrays(),
       particles: createAmbientParticles(28, WORLD.width, WORLD.height),
       selectedTrayId: null,
+      selectedChamberId: 'chamber-1',
       dragTrayId: null,
       dragOffsetX: 0,
       dragOffsetY: 0,
       hoverTrayId: null,
       hoverChamberId: null,
       statusMessage:
-        'Drag or click a sealed flora tray into an autoclave chamber, then press Seal & Cycle.',
+        'Keys: [1-3] Select · [V] Valve · [A] Align · [↑/↓] Pressure · [Enter] Cycle · [R] Reset',
     };
   }
 
@@ -237,8 +238,124 @@ export class HerbariumGame {
     this.syncHud();
   }
 
+  getSelectedChamber() {
+    return (
+      this.state.chambers.find((c) => c.id === this.state.selectedChamberId) ||
+      this.state.chambers[0]
+    );
+  }
+
+  selectChamber(chamberId) {
+    const ch = this.state.chambers.find((c) => c.id === chamberId);
+    if (!ch) return;
+    this.state.selectedChamberId = ch.id;
+    this.state.statusMessage = `Selected ${ch.label} — Valve: ${ch.valve.open ? 'OPEN' : 'CLOSED'} · Align: ${ch.alignment.aligned ? 'ALIGNED' : 'OFFSET'} · ${Math.round(ch.pressure)} kPa`;
+    this.syncHud();
+  }
+
+  adjustChamberPressure(delta) {
+    const ch = this.getSelectedChamber();
+    if (!ch) return;
+    if (ch.state === 'sterilizing') {
+      this.state.statusMessage = `${ch.label} is locked during sterilization — pressure cannot be adjusted.`;
+      this.syncHud();
+      return;
+    }
+    const next = Math.max(101, Math.min(208, ch.pressure + delta));
+    if (next === ch.pressure) {
+      this.state.statusMessage = `${ch.label} pressure already at safe limit (${Math.round(ch.pressure)} kPa).`;
+    } else {
+      ch.pressure = next;
+      this.state.statusMessage = `${ch.label} target pressure adjusted to ${Math.round(ch.pressure)} kPa.`;
+    }
+    this.syncHud();
+  }
+
+  cycleChamber(chamber) {
+    if (!chamber) return false;
+    if (!chamber.trayId) {
+      this.state.statusMessage = `${chamber.label} is empty — load a sealed flora tray first.`;
+      this.syncHud();
+      return false;
+    }
+    if (chamber.state === 'sterilizing') {
+      this.state.statusMessage = `${chamber.label} is already sterilizing.`;
+      this.syncHud();
+      return false;
+    }
+    if (chamber.state === 'complete') {
+      const sterileTray = this.state.trays.find((t) => t.id === chamber.trayId);
+      if (sterileTray && sterileTray.state === 'sterile') {
+        this.archiveTray(sterileTray);
+        return true;
+      }
+    }
+    const trayInChamber = this.state.trays.find((t) => t.id === chamber.trayId);
+    if (!chamber.valve.open || !chamber.alignment.aligned) {
+      chamber.state = 'contaminated';
+      if (trayInChamber) {
+        trayInChamber.state = 'contaminated';
+        trayInChamber.spores = Math.max(trayInChamber.spores, 4);
+      }
+      this.state.statusMessage = `${chamber.label} fault! Open valve [V] and align tray [A] before sterilizing.`;
+      this.syncHud();
+      return false;
+    }
+    chamber.state = 'sterilizing';
+    chamber.progress = 0;
+    chamber.duration = trayInChamber ? trayInChamber.cycleDuration : 4.0;
+    chamber.doorOpen = 0;
+    this.state.cycles += 1;
+    this.state.statusMessage = `${chamber.label} sealed. Sterilizing ${trayInChamber ? trayInChamber.name : 'specimen'}...`;
+    this.syncHud();
+    return true;
+  }
+
   bindEvents() {
     window.addEventListener('resize', () => this.resize());
+
+    window.addEventListener('keydown', (e) => {
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+      const key = e.key.toLowerCase();
+      const idx = this.state.chambers.findIndex((c) => c.id === this.state.selectedChamberId);
+      const current = this.getSelectedChamber();
+
+      if (key === '1' || key === '2' || key === '3') {
+        const target = this.state.chambers[Number(key) - 1];
+        if (target) this.selectChamber(target.id);
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        const prevIdx = (idx - 1 + this.state.chambers.length) % this.state.chambers.length;
+        this.selectChamber(this.state.chambers[prevIdx].id);
+      } else if (e.key === 'ArrowRight' || e.key === 'Tab') {
+        e.preventDefault();
+        const nextIdx = (idx + 1) % this.state.chambers.length;
+        this.selectChamber(this.state.chambers[nextIdx].id);
+      } else if (key === 'v' && current) {
+        current.valve.toggle();
+        this.state.statusMessage = `${current.label} pressure valve ${current.valve.open ? 'OPEN' : 'CLOSED'}.`;
+        this.syncHud();
+      } else if (key === 'a' && current) {
+        current.alignment.toggle();
+        this.state.statusMessage = `${current.label} alignment set to ${current.alignment.aligned ? 'ALIGNED' : 'OFFSET'}.`;
+        this.syncHud();
+      } else if (e.key === 'ArrowUp' || e.key === '+' || e.key === '=') {
+        e.preventDefault();
+        this.adjustChamberPressure(10);
+      } else if (e.key === 'ArrowDown' || e.key === '-') {
+        e.preventDefault();
+        this.adjustChamberPressure(-10);
+      } else if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        if (current && current.trayId) {
+          this.cycleChamber(current);
+        } else {
+          this.sealAndCycleAll();
+        }
+      } else if (key === 'r') {
+        this.reset();
+      }
+    });
 
     this.canvas.addEventListener('pointerdown', (e) => {
       const pt = this.toWorldPoint(e.clientX, e.clientY);
