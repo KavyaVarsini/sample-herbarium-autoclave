@@ -42,6 +42,7 @@ export function renderScene(ctx, state, viewport) {
     drawFloraTray(ctx, tray, state.time, isSelected, isHovered);
   }
 
+  drawSporeHazards(ctx, state);
   drawParticles(ctx, state.particles);
 
   ctx.restore();
@@ -678,6 +679,33 @@ function drawFloraTray(ctx, tray, time, isSelected, isHovered) {
   ctx.arc(tray.x + tray.w - 14, tray.y + 14, 4.5, 0, Math.PI * 2);
   ctx.fill();
 
+  ctx.restore();
+}
+
+function drawSporeHazards(ctx, state) {
+  if (!state.hazards || state.hazards.length === 0) return;
+  ctx.save();
+  for (const h of state.hazards) {
+    const pulse = 0.8 + Math.sin(state.time * 5 + h.phase) * 0.2;
+    const grad = ctx.createRadialGradient(h.x, h.y, 4, h.x, h.y, h.r);
+    grad.addColorStop(0, 'rgba(212, 106, 94, 0.55)');
+    grad.addColorStop(1, 'rgba(212, 106, 94, 0.0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(h.x, h.y, h.r * pulse, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Inner floating spore specks
+    ctx.fillStyle = 'rgba(242, 180, 92, 0.9)';
+    for (let i = 0; i < 4; i++) {
+      const a = state.time * 1.8 + h.phase + (i * Math.PI) / 2;
+      const sx = h.x + Math.cos(a) * (h.r * 0.42);
+      const sy = h.y + Math.sin(a) * (h.r * 0.35);
+      ctx.beginPath();
+      ctx.arc(sx, sy, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
   ctx.restore();
 }
 

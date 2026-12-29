@@ -45,6 +45,8 @@ export class HerbariumGame {
       tidePhase: 'flood', // 'flood' (forward +) | 'ebb' (reverse -)
       tideTimer: 0,
       tideDuration: 12.0,
+      hazards: [],
+      hazardSpawnTimer: 3.0,
       statusMessage:
         'Keys: [1-3] Select · [V] Valve · [A] Align · [↑/↓] Pressure · [Enter] Cycle · [R] Reset',
     };
@@ -159,6 +161,54 @@ export class HerbariumGame {
       } else {
         chamber.temperature = Math.max(24, chamber.temperature - dt * 16);
         chamber.pressure = Math.max(101, chamber.pressure - dt * 20);
+      }
+    }
+
+    // Update drifting airborne spore-drift contamination hazards
+    this.state.hazardSpawnTimer -= dt;
+    if (this.state.hazardSpawnTimer <= 0 && this.state.hazards.length < 4) {
+      this.state.hazardSpawnTimer = 5.5;
+      const fromLeft = this.state.tidePhase === 'flood';
+      this.state.hazards.push({
+        x: fromLeft ? -24 : WORLD.width + 24,
+        y: 350 + Math.random() * 210,
+        r: 20 + Math.random() * 10,
+        speed: 44 + Math.random() * 22,
+        phase: Math.random() * Math.PI * 2,
+      });
+    }
+
+    for (let i = this.state.hazards.length - 1; i >= 0; i--) {
+      const h = this.state.hazards[i];
+      h.x += tideDir * h.speed * dt;
+      h.y += Math.sin(this.state.time * 2.2 + h.phase) * 14 * dt;
+
+      // Check collision with vulnerable (unsealed / misaligned) trays
+      for (const tray of this.state.trays) {
+        if (tray.state === 'archived' || tray.state === 'sterile') continue;
+        // Sealed sterilizing chamber protects the tray inside
+        if (tray.chamberId) {
+          const ch = this.state.chambers.find((c) => c.id === tray.chamberId);
+          if (ch && ch.state === 'sterilizing') continue;
+          if (ch && ch.alignment && ch.alignment.aligned && ch.valve.open) continue;
+        }
+        const cx = tray.x + tray.w / 2;
+        const cy = tray.y + tray.h / 2;
+        const dist = Math.hypot(h.x - cx, h.y - cy);
+        if (dist < h.r + 36) {
+          if (tray.state !== 'contaminated') {
+            tray.state = 'contaminated';
+            tray.spores = Math.min(6, tray.spores + 2);
+            this.state.statusMessage = `Spore drift contaminated ${tray.name}! Load into a sealed chamber to sterilize.`;
+            anyChanged = true;
+          }
+          this.state.hazards.splice(i, 1);
+          break;
+        }
+      }
+
+      if (h.x < -60 || h.x > WORLD.width + 60) {
+        this.state.hazards.splice(i, 1);
       }
     }
 
