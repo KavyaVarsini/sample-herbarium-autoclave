@@ -1,0 +1,338 @@
+import { LAYOUT, WORLD } from './config.js';
+import { createAmbientParticles, createChambers, createFloraTrays } from './entities.js';
+import { renderScene } from './renderer.js';
+
+/**
+ * Main Herbarium Autoclave game controller and simulation loop.
+ */
+export class HerbariumGame {
+  constructor(canvas, hud) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.hud = hud;
+    this.rafId = null;
+    this.lastTimestamp = 0;
+
+    this.viewport = {
+      width: window.innerWidth,
+      height: window.innerHeight,
+      scale: 1,
+      offsetX: 0,
+      offsetY: 0,
+    };
+
+    this.state = this.createInitialState();
+    this.bindEvents();
+    this.resize();
+    this.syncHud();
+  }
+
+  createInitialState() {
+    return {
+      time: 0,
+      level: 1,
+      cycles: 0,
+      chambers: createChambers(),
+      trays: createFloraTrays(),
+      particles: createAmbientParticles(28, WORLD.width, WORLD.height),
+      selectedTrayId: null,
+      dragTrayId: null,
+      dragOffsetX: 0,
+      dragOffsetY: 0,
+      hoverTrayId: null,
+      hoverChamberId: null,
+      statusMessage:
+        'Drag or click a sealed flora tray into an autoclave chamber, then press Seal & Cycle.',
+    };
+  }
+
+  start() {
+    if (this.rafId !== null) return;
+    this.lastTimestamp = performance.now();
+    const tick = (now) => {
+      const dt = Math.min(0.05, Math.max(0, (now - this.lastTimestamp) / 1000));
+      this.lastTimestamp = now;
+      this.update(dt);
+      this.render();
+      this.rafId = requestAnimationFrame(tick);
+    };
+    this.rafId = requestAnimationFrame(tick);
+  }
+
+  reset() {
+    this.state = this.createInitialState();
+    this.syncHud();
+  }
+
+  sealAndCycleAll() {
+    let started = 0;
+    for (const chamber of this.state.chambers) {
+      if (chamber.state === 'loaded' && chamber.trayId) {
+        const tray = this.state.trays.find((t) => t.id === chamber.trayId);
+        chamber.state = 'sterilizing';
+        chamber.progress = 0;
+        chamber.duration = tray ? tray.cycleDuration : 4.0;
+        chamber.doorOpen = 0;
+        started++;
+      }
+    }
+
+    if (started > 0) {
+      this.state.cycles += started;
+      this.state.statusMessage = `Sealed ${started} chamber${started > 1 ? 's' : ''}. Sterilizing specimens...`;
+    } else {
+      this.state.statusMessage = 'Load at least one unsterilized tray into an autoclave chamber first.';
+    }
+    this.syncHud();
+  }
+
+  update(dt) {
+    this.state.time += dt;
+
+    // Update autoclave chambers
+    let anyChanged = false;
+    for (const chamber of this.state.chambers) {
+      if (chamber.state === 'sterilizing') {
+        chamber.progress += dt / chamber.duration;
+        chamber.temperature = Math.min(125, chamber.temperature + dt * 32);
+        chamber.pressure = Math.min(208, chamber.pressure + dt * 36);
+
+        // Emit steam particles while sterilizing
+        if (Math.random() < dt * 10) {
+          this.state.particles.push({
+            x: chamber.x + 28 + Math.random() * (chamber.w - 56),
+            y: chamber.y + 8,
+            r: 4 + Math.random() * 6,
+            vx: (Math.random() - 0.5) * 18,
+            vy: -28 - Math.random() * 24,
+            alpha: 0.35,
+            kind: 'steam',
+          });
+        }
+
+        if (chamber.progress >= 1) {
+          chamber.progress = 1;
+          chamber.state = 'complete';
+          chamber.doorOpen = 1;
+          const tray = this.state.trays.find((t) => t.id === chamber.trayId);
+          if (tray) {
+            tray.state = 'sterile';
+            tray.spores = 0;
+          }
+          this.state.statusMessage = `${chamber.label} cycle complete! Click the sterile tray to archive it.`;
+          anyChanged = true;
+        }
+      } else {
+        chamber.temperature = Math.max(24, chamber.temperature - dt * 16);
+        chamber.pressure = Math.max(101, chamber.pressure - dt * 20);
+      }
+    }
+
+    // Update ambient mist and steam particles
+    for (let i = this.state.particles.length - 1; i >= 0; i--) {
+      const p = this.state.particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+
+      if (p.kind === 'steam') {
+        p.r += dt * 10;
+        p.alpha -= dt * 0.28;
+        if (p.alpha <= 0) {
+          this.state.particles.splice(i, 1);
+        }
+      } else {
+        if (p.x > WORLD.width + 10) p.x = -10;
+        if (p.y < -10) p.y = WORLD.height * 0.7;
+        if (p.y > WORLD.height * 0.72) p.y = 0;
+      }
+    }
+
+    if (anyChanged || Math.floor(this.state.time * 4) !== Math.floor((this.state.time - dt) * 4)) {
+      this.syncHud();
+    }
+  }
+
+  render() {
+    renderScene(this.ctx, this.state, this.viewport);
+  }
+
+  syncHud() {
+    const archived = this.state.trays.filter((t) => t.state === 'archived').length;
+    const peakPressure = Math.round(
+      Math.max(101, ...this.state.chambers.map((c) => c.pressure))
+    );
+
+    if (this.hud.level) this.hud.level.textContent = String(this.state.level);
+    if (this.hud.archived) this.hud.archived.textContent = `${archived} / ${this.state.trays.length}`;
+    if (this.hud.cycles) this.hud.cycles.textContent = String(this.state.cycles);
+    if (this.hud.pressure) this.hud.pressure.textContent = `${peakPressure} kPa`;
+    if (this.hud.status) this.hud.status.textContent = this.state.statusMessage;
+  }
+
+  resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    this.canvas.width = Math.round(width * dpr);
+    this.canvas.height = Math.round(height * dpr);
+    this.canvas.style.width = `${width}px`;
+    this.canvas.style.height = `${height}px`;
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const scale = Math.min(width / WORLD.width, height / WORLD.height);
+    this.viewport = {
+      width,
+      height,
+      scale,
+      offsetX: (width - WORLD.width * scale) / 2,
+      offsetY: (height - WORLD.height * scale) / 2,
+    };
+  }
+
+  toWorldPoint(clientX, clientY) {
+    const rect = this.canvas.getBoundingClientRect();
+    const x = (clientX - rect.left - this.viewport.offsetX) / this.viewport.scale;
+    const y = (clientY - rect.top - this.viewport.offsetY) / this.viewport.scale;
+    return { x, y };
+  }
+
+  hitTray(pt) {
+    for (let i = this.state.trays.length - 1; i >= 0; i--) {
+      const t = this.state.trays[i];
+      if (t.state === 'archived') continue;
+      if (pt.x >= t.x && pt.x <= t.x + t.w && pt.y >= t.y && pt.y <= t.y + t.h) {
+        return t;
+      }
+    }
+    return null;
+  }
+
+  hitChamber(pt) {
+    return (
+      this.state.chambers.find(
+        (c) => pt.x >= c.x && pt.x <= c.x + c.w && pt.y >= c.y && pt.y <= c.y + c.h
+      ) || null
+    );
+  }
+
+  archiveTray(tray) {
+    if (tray.chamberId) {
+      const prev = this.state.chambers.find((c) => c.id === tray.chamberId);
+      if (prev) {
+        prev.trayId = null;
+        prev.state = 'idle';
+        prev.progress = 0;
+        prev.doorOpen = 1;
+      }
+    }
+    tray.state = 'archived';
+    tray.chamberId = null;
+    const archivedCount = this.state.trays.filter((t) => t.state === 'archived').length;
+    if (archivedCount === this.state.trays.length) {
+      this.state.statusMessage =
+        'Batch complete! All sealed flora trays are sterile and archived. Press Reset to run again.';
+    } else {
+      this.state.statusMessage = `Archived ${tray.name}. ${this.state.trays.length - archivedCount} remaining.`;
+    }
+    this.syncHud();
+  }
+
+  bindEvents() {
+    window.addEventListener('resize', () => this.resize());
+
+    this.canvas.addEventListener('pointerdown', (e) => {
+      const pt = this.toWorldPoint(e.clientX, e.clientY);
+      const tray = this.hitTray(pt);
+      if (tray) {
+        // Clicking a sterile tray archives it immediately
+        if (tray.state === 'sterile') {
+          this.archiveTray(tray);
+          return;
+        }
+        // Prevent dragging a tray inside an actively sterilizing chamber
+        if (tray.chamberId) {
+          const chamber = this.state.chambers.find((c) => c.id === tray.chamberId);
+          if (chamber && chamber.state === 'sterilizing') return;
+        }
+        this.state.dragTrayId = tray.id;
+        this.state.selectedTrayId = tray.id;
+        this.state.dragOffsetX = pt.x - tray.x;
+        this.state.dragOffsetY = pt.y - tray.y;
+        this.canvas.setPointerCapture(e.pointerId);
+        return;
+      }
+
+      // Clicking a loaded chamber starts its sterilization cycle
+      const chamber = this.hitChamber(pt);
+      if (chamber && chamber.state === 'loaded' && chamber.trayId) {
+        const trayInChamber = this.state.trays.find((t) => t.id === chamber.trayId);
+        chamber.state = 'sterilizing';
+        chamber.progress = 0;
+        chamber.duration = trayInChamber ? trayInChamber.cycleDuration : 4.0;
+        chamber.doorOpen = 0;
+        this.state.cycles += 1;
+        this.state.statusMessage = `${chamber.label} sealed. Sterilizing ${trayInChamber ? trayInChamber.name : 'specimen'}...`;
+        this.syncHud();
+      }
+    });
+
+    this.canvas.addEventListener('pointermove', (e) => {
+      const pt = this.toWorldPoint(e.clientX, e.clientY);
+      const tray = this.hitTray(pt);
+      const chamber = this.hitChamber(pt);
+      this.state.hoverTrayId = tray ? tray.id : null;
+      this.state.hoverChamberId = chamber ? chamber.id : null;
+
+      if (this.state.dragTrayId) {
+        const dragged = this.state.trays.find((t) => t.id === this.state.dragTrayId);
+        if (dragged) {
+          dragged.x = pt.x - this.state.dragOffsetX;
+          dragged.y = pt.y - this.state.dragOffsetY;
+        }
+      }
+    });
+
+    this.canvas.addEventListener('pointerup', (e) => {
+      if (!this.state.dragTrayId) return;
+      const dragged = this.state.trays.find((t) => t.id === this.state.dragTrayId);
+      const pt = this.toWorldPoint(e.clientX, e.clientY);
+      this.state.dragTrayId = null;
+
+      if (!dragged) return;
+
+      const targetChamber = this.hitChamber(pt);
+      if (targetChamber && !targetChamber.trayId && targetChamber.state === 'idle') {
+        // Detach from any previous chamber
+        if (dragged.chamberId) {
+          const prev = this.state.chambers.find((c) => c.id === dragged.chamberId);
+          if (prev) {
+            prev.trayId = null;
+            prev.state = 'idle';
+          }
+        }
+        targetChamber.trayId = dragged.id;
+        targetChamber.state = 'loaded';
+        dragged.chamberId = targetChamber.id;
+        dragged.state = 'in_chamber';
+        dragged.x = targetChamber.x + (targetChamber.w - dragged.w) / 2;
+        dragged.y = targetChamber.y + 82;
+        this.state.statusMessage = `Loaded ${dragged.name} into ${targetChamber.label}. Press Seal & Cycle or click the chamber.`;
+      } else {
+        // Return tray to home slot
+        if (dragged.chamberId) {
+          const prev = this.state.chambers.find((c) => c.id === dragged.chamberId);
+          if (prev) {
+            prev.trayId = null;
+            prev.state = 'idle';
+          }
+          dragged.chamberId = null;
+        }
+        dragged.state = 'raw';
+        dragged.x = dragged.homeX;
+        dragged.y = dragged.homeY;
+      }
+
+      this.syncHud();
+    });
+  }
+}

@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Herbarium Autoclave — Botanical Logic Game</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="game-canvas" aria-label="Herbarium Autoclave Conservatory"></canvas>
+
+    <!-- Initial HUD Overlay -->
+    <header id="hud-top" class="hud-bar">
+      <div class="hud-brand">
+        <span class="brand-mark" aria-hidden="true">🌿</span>
+        <div>
+          <h1 class="brand-title">Herbarium Autoclave</h1>
+          <p class="brand-sub">Conservatory Sterilization Lab</p>
+        </div>
+      </div>
+
+      <div class="hud-stats">
+        <div class="stat-pill">
+          <span class="stat-label">Batch</span>
+          <span id="hud-level" class="stat-value">1</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">Archived</span>
+          <span id="hud-archived" class="stat-value">0 / 4</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">Cycles</span>
+          <span id="hud-cycles" class="stat-value">0</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">Pressure</span>
+          <span id="hud-pressure" class="stat-value">101 kPa</span>
+        </div>
+      </div>
+
+      <div class="hud-actions">
+        <button id="btn-cycle-all" class="btn btn-primary" type="button">Seal &amp; Cycle</button>
+        <button id="btn-reset" class="btn btn-secondary" type="button">Reset</button>
+      </div>
+    </header>
+
+    <footer id="hud-bottom" class="hud-footer">
+      <div id="hud-status" class="status-banner">
+        Select or drag a sealed flora tray into an autoclave chamber, then press <strong>Seal &amp; Cycle</strong>.
+      </div>
+      <div class="hud-legend">
+        <span class="legend-item"><i class="dot dot-raw"></i> Unsterilized</span>
+        <span class="legend-item"><i class="dot dot-active"></i> Sterilizing</span>
+        <span class="legend-item"><i class="dot dot-clean"></i> Sterile</span>
+      </div>
+    </footer>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

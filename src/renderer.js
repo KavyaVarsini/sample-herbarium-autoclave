@@ -1,0 +1,460 @@
+import { LAYOUT, PALETTE, WORLD } from './config.js';
+
+/**
+ * Pure HTML5 Canvas 2D renderer for the Herbarium Autoclave conservatory.
+ */
+export function renderScene(ctx, state, viewport) {
+  const { scale, offsetX, offsetY, width, height } = viewport;
+
+  // Clear full physical viewport
+  ctx.save();
+  ctx.fillStyle = PALETTE.skyBottom;
+  ctx.fillRect(0, 0, width, height);
+
+  // Enter virtual 1280x720 coordinate space
+  ctx.translate(offsetX, offsetY);
+  ctx.scale(scale, scale);
+
+  drawConservatoryBackground(ctx, state.time);
+  drawStoneBench(ctx);
+  drawArchiveShelf(ctx, state);
+  drawChambers(ctx, state);
+  drawIntakeSlotGuides(ctx);
+
+  // Draw trays in layering order (non-dragged first, dragged on top)
+  const sortedTrays = [...state.trays].sort((a, b) => {
+    if (a.id === state.dragTrayId) return 1;
+    if (b.id === state.dragTrayId) return -1;
+    return 0;
+  });
+
+  for (const tray of sortedTrays) {
+    if (tray.state === 'archived') continue;
+    const isSelected = tray.id === state.selectedTrayId;
+    const isHovered = tray.id === state.hoverTrayId;
+    drawFloraTray(ctx, tray, state.time, isSelected, isHovered);
+  }
+
+  drawParticles(ctx, state.particles);
+
+  ctx.restore();
+}
+
+function drawConservatoryBackground(ctx, time) {
+  // Sky gradient seen through glasshouse panes
+  const sky = ctx.createLinearGradient(0, 0, 0, LAYOUT.benchY);
+  sky.addColorStop(0, PALETTE.skyTop);
+  sky.addColorStop(0.55, PALETTE.skyMid);
+  sky.addColorStop(1, PALETTE.skyBottom);
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, WORLD.width, WORLD.height);
+
+  // Warm diffused sunbeams
+  ctx.save();
+  const beamShift = Math.sin(time * 0.25) * 18;
+  const beams = [
+    { x: 260 + beamShift, w: 190 },
+    { x: 640 - beamShift * 0.6, w: 220 },
+    { x: 1000 + beamShift * 0.4, w: 170 },
+  ];
+  for (const b of beams) {
+    const grad = ctx.createLinearGradient(b.x, 0, b.x - 140, LAYOUT.benchY);
+    grad.addColorStop(0, 'rgba(242, 232, 188, 0.14)');
+    grad.addColorStop(1, 'rgba(242, 232, 188, 0.0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(b.x, 0);
+    ctx.lineTo(b.x + b.w, 0);
+    ctx.lineTo(b.x + b.w - 180, LAYOUT.benchY);
+    ctx.lineTo(b.x - 180, LAYOUT.benchY);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // Arched Victorian glass panes & ironwork mullions
+  ctx.save();
+  ctx.strokeStyle = PALETTE.ironwork;
+  ctx.lineWidth = 8;
+
+  // Vertical mullions
+  for (let x = 80; x <= WORLD.width - 80; x += 160) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, LAYOUT.benchY);
+    ctx.stroke();
+
+    // Subtle specular highlight along ironwork
+    ctx.strokeStyle = PALETTE.ironHighlight;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(x + 3, 0);
+    ctx.lineTo(x + 3, LAYOUT.benchY);
+    ctx.stroke();
+    ctx.strokeStyle = PALETTE.ironwork;
+    ctx.lineWidth = 8;
+  }
+
+  // Horizontal transoms
+  for (const y of [115, 225, 340]) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(WORLD.width, y);
+    ctx.stroke();
+  }
+
+  // Curved glass roof arch silhouette
+  ctx.strokeStyle = PALETTE.ironwork;
+  ctx.lineWidth = 14;
+  ctx.beginPath();
+  ctx.moveTo(0, 175);
+  ctx.quadraticCurveTo(WORLD.width / 2, -45, WORLD.width, 175);
+  ctx.stroke();
+  ctx.restore();
+
+  // Hanging botanical silhouettes (framing the conservatory)
+  drawHangingVine(ctx, 130, 88, 135, time);
+  drawHangingVine(ctx, 1150, 96, 150, time + 1.4);
+  drawHangingVine(ctx, 1085, 78, 95, time + 2.6);
+}
+
+function drawHangingVine(ctx, startX, startY, length, time) {
+  ctx.save();
+  const sway = Math.sin(time * 0.9 + startX) * 6;
+  ctx.strokeStyle = 'rgba(22, 46, 36, 0.72)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(startX, startY);
+  ctx.quadraticCurveTo(startX + sway * 0.5, startY + length * 0.5, startX + sway, startY + length);
+  ctx.stroke();
+
+  const leafCount = 5;
+  for (let i = 1; i <= leafCount; i++) {
+    const t = i / (leafCount + 0.5);
+    const lx = startX + sway * t * t;
+    const ly = startY + length * t;
+    const side = i % 2 === 0 ? 1 : -1;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(46, 98, 76, 0.65)' : 'rgba(68, 128, 98, 0.55)';
+    ctx.beginPath();
+    ctx.ellipse(lx + side * 12, ly, 12, 6, side * 0.45, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawStoneBench(ctx) {
+  // Workbench top surface
+  const topGrad = ctx.createLinearGradient(0, LAYOUT.benchY, 0, LAYOUT.benchY + 260);
+  topGrad.addColorStop(0, PALETTE.stoneTop);
+  topGrad.addColorStop(0.28, '#232c27');
+  topGrad.addColorStop(1, PALETTE.stoneFront);
+  ctx.fillStyle = topGrad;
+  ctx.fillRect(0, LAYOUT.benchY, WORLD.width, WORLD.height - LAYOUT.benchY);
+
+  // Brass-edged front bevel line
+  ctx.strokeStyle = PALETTE.stoneEdge;
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(0, LAYOUT.benchY);
+  ctx.lineTo(WORLD.width, LAYOUT.benchY);
+  ctx.stroke();
+
+  // Subtle tile grid on workbench
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.04)';
+  ctx.lineWidth = 1;
+  for (let x = 0; x < WORLD.width; x += 80) {
+    ctx.beginPath();
+    ctx.moveTo(x, LAYOUT.benchY);
+    ctx.lineTo(x - 36, WORLD.height);
+    ctx.stroke();
+  }
+}
+
+function drawIntakeSlotGuides(ctx) {
+  ctx.save();
+  for (const slot of LAYOUT.intakeSlots) {
+    ctx.fillStyle = 'rgba(10, 18, 15, 0.28)';
+    ctx.strokeStyle = 'rgba(196, 173, 118, 0.22)';
+    ctx.lineWidth = 1.5;
+    roundRect(ctx, slot.x, slot.y, slot.w, slot.h, 10);
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.fillStyle = 'rgba(240, 232, 213, 0.55)';
+  ctx.font = '600 11px "Segoe UI", sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText('SEALED FLORA TRAYS', LAYOUT.intakeSlots[0].x, LAYOUT.intakeSlots[0].y - 12);
+  ctx.restore();
+}
+
+function drawArchiveShelf(ctx, state) {
+  const shelf = LAYOUT.archiveShelf;
+  ctx.save();
+  ctx.fillStyle = 'rgba(16, 30, 25, 0.72)';
+  ctx.strokeStyle = PALETTE.brassMid;
+  ctx.lineWidth = 2;
+  roundRect(ctx, shelf.x, shelf.y, shelf.w, shelf.h, 12);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = PALETTE.brassLight;
+  ctx.font = '600 12px "Segoe UI", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('HERBARIUM ARCHIVE', shelf.x + shelf.w / 2, shelf.y + 24);
+
+  const archived = state.trays.filter((t) => t.state === 'archived');
+  ctx.fillStyle = 'rgba(240, 232, 213, 0.75)';
+  ctx.font = '12px "Segoe UI", sans-serif';
+  ctx.fillText(
+    `${archived.length} / ${state.trays.length} Preserved`,
+    shelf.x + shelf.w / 2,
+    shelf.y + 44
+  );
+
+  // Small specimen seals inside the archive shelf
+  archived.forEach((tray, idx) => {
+    const cx = shelf.x + 36 + idx * 50;
+    const cy = shelf.y + 82;
+    ctx.fillStyle = tray.color;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 14, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = PALETTE.clean;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  });
+
+  ctx.restore();
+}
+
+function drawChambers(ctx, state) {
+  for (const chamber of state.chambers) {
+    const isHovered = chamber.id === state.hoverChamberId;
+    ctx.save();
+
+    // Base shadow on bench
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
+    roundRect(ctx, chamber.x + 6, chamber.y + chamber.h - 14, chamber.w - 12, 24, 12);
+    ctx.fill();
+
+    // Outer brass & iron body
+    const bodyGrad = ctx.createLinearGradient(chamber.x, chamber.y, chamber.x, chamber.y + chamber.h);
+    bodyGrad.addColorStop(0, '#3a4b44');
+    bodyGrad.addColorStop(0.5, '#26342f');
+    bodyGrad.addColorStop(1, '#1b2622');
+    ctx.fillStyle = bodyGrad;
+    roundRect(ctx, chamber.x, chamber.y, chamber.w, chamber.h, 18);
+    ctx.fill();
+
+    ctx.strokeStyle = isHovered ? PALETTE.brassLight : PALETTE.brassMid;
+    ctx.lineWidth = isHovered ? 3.5 : 2.5;
+    ctx.stroke();
+
+    // Inner recessed sterilization bay
+    const bayX = chamber.x + 18;
+    const bayY = chamber.y + 48;
+    const bayW = chamber.w - 36;
+    const bayH = chamber.h - 72;
+    ctx.fillStyle = chamber.state === 'sterilizing' ? '#3d2c1b' : '#131d19';
+    roundRect(ctx, bayX, bayY, bayW, bayH, 10);
+    ctx.fill();
+
+    // Heating coils when sterilizing
+    if (chamber.state === 'sterilizing') {
+      const pulse = 0.65 + Math.sin(state.time * 10) * 0.25;
+      ctx.strokeStyle = `rgba(242, 180, 92, ${pulse})`;
+      ctx.lineWidth = 3;
+      for (let i = 0; i < 3; i++) {
+        const cy = bayY + bayH - 12 - i * 8;
+        ctx.beginPath();
+        ctx.moveTo(bayX + 16, cy);
+        ctx.lineTo(bayX + bayW - 16, cy);
+        ctx.stroke();
+      }
+    }
+
+    // Glass porthole door sheen when sealed
+    if (chamber.doorOpen < 0.5) {
+      ctx.fillStyle = 'rgba(180, 224, 210, 0.12)';
+      roundRect(ctx, bayX, bayY, bayW, bayH, 10);
+      ctx.fill();
+    }
+
+    // Top nameplate
+    ctx.fillStyle = PALETTE.brassLight;
+    ctx.font = '700 13px "Georgia", serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(chamber.label, chamber.x + 18, chamber.y + 28);
+
+    // Status LED indicator
+    let ledColor = '#5e736b';
+    if (chamber.state === 'loaded') ledColor = PALETTE.danger;
+    if (chamber.state === 'sterilizing') ledColor = PALETTE.active;
+    if (chamber.state === 'complete') ledColor = PALETTE.clean;
+
+    ctx.fillStyle = ledColor;
+    ctx.beginPath();
+    ctx.arc(chamber.x + chamber.w - 24, chamber.y + 24, 6, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Analog pressure gauge mini-dial
+    const gx = chamber.x + chamber.w - 50;
+    const gy = chamber.y + 24;
+    ctx.fillStyle = '#efe6d0';
+    ctx.beginPath();
+    ctx.arc(gx, gy, 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = PALETTE.brassDark;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    const angle = -Math.PI * 0.75 + Math.min(1, (chamber.pressure - 101) / 110) * Math.PI * 1.5;
+    ctx.strokeStyle = '#9c3b32';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(gx, gy);
+    ctx.lineTo(gx + Math.cos(angle) * 7, gy + Math.sin(angle) * 7);
+    ctx.stroke();
+
+    // Progress bar while sterilizing
+    if (chamber.state === 'sterilizing' || chamber.state === 'complete') {
+      const barX = bayX + 8;
+      const barY = bayY + bayH + 8;
+      const barW = bayW - 16;
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+      roundRect(ctx, barX, barY, barW, 7, 3.5);
+      ctx.fill();
+      ctx.fillStyle = chamber.state === 'complete' ? PALETTE.clean : PALETTE.active;
+      roundRect(ctx, barX, barY, Math.max(4, barW * chamber.progress), 7, 3.5);
+      ctx.fill();
+    }
+
+    // Small helper text inside empty chamber
+    if (!chamber.trayId) {
+      ctx.fillStyle = 'rgba(240, 232, 213, 0.35)';
+      ctx.font = '12px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Drop Tray Here', bayX + bayW / 2, bayY + bayH / 2 + 4);
+    }
+
+    ctx.restore();
+  }
+}
+
+function drawFloraTray(ctx, tray, time, isSelected, isHovered) {
+  ctx.save();
+
+  // Tray shadow
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
+  roundRect(ctx, tray.x + 4, tray.y + 8, tray.w, tray.h, 12);
+  ctx.fill();
+
+  // Brass tray rim
+  ctx.fillStyle = '#25332d';
+  roundRect(ctx, tray.x, tray.y, tray.w, tray.h, 12);
+  ctx.fill();
+
+  let borderColor = PALETTE.brassMid;
+  if (tray.state === 'sterile') borderColor = PALETTE.clean;
+  if (isSelected || isHovered) borderColor = PALETTE.brassLight;
+  ctx.strokeStyle = borderColor;
+  ctx.lineWidth = isSelected ? 3 : 2;
+  ctx.stroke();
+
+  // Sealed glass lid tint
+  ctx.fillStyle =
+    tray.state === 'sterile'
+      ? 'rgba(118, 212, 159, 0.14)'
+      : 'rgba(205, 232, 222, 0.08)';
+  roundRect(ctx, tray.x + 6, tray.y + 6, tray.w - 12, tray.h - 12, 8);
+  ctx.fill();
+
+  // Specimen botanical illustration
+  const cx = tray.x + tray.w / 2;
+  const cy = tray.y + tray.h / 2 - 4;
+  ctx.fillStyle = tray.color;
+  ctx.strokeStyle = tray.accent;
+  ctx.lineWidth = 2;
+
+  if (tray.specimenId === 'fern') {
+    for (let i = -2; i <= 2; i++) {
+      ctx.beginPath();
+      ctx.ellipse(cx + i * 11, cy - Math.abs(i) * 2, 7, 14, i * 0.25, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (tray.specimenId === 'orchid') {
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2 - Math.PI / 2;
+      ctx.beginPath();
+      ctx.ellipse(cx + Math.cos(a) * 14, cy + Math.sin(a) * 10, 9, 6, a, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#f2d98d';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (tray.specimenId === 'moss') {
+    for (let i = -2; i <= 2; i++) {
+      ctx.beginPath();
+      ctx.arc(cx + i * 12, cy + (i % 2 === 0 ? 2 : -4), 11, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else {
+    // Spore / mushroom cap
+    ctx.fillStyle = '#d7cfc0';
+    ctx.fillRect(cx - 5, cy, 10, 16);
+    ctx.fillStyle = tray.color;
+    ctx.beginPath();
+    ctx.arc(cx, cy + 2, 20, Math.PI, 0);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Contamination spore dots for raw trays
+  if (tray.state === 'raw' || (tray.state === 'in_chamber' && tray.spores > 0)) {
+    ctx.fillStyle = 'rgba(212, 106, 94, 0.85)';
+    for (let i = 0; i < tray.spores; i++) {
+      const ox = Math.sin(time * 2 + i * 2.2) * 3;
+      const oy = Math.cos(time * 1.7 + i * 1.9) * 2;
+      ctx.beginPath();
+      ctx.arc(tray.x + 24 + i * 18 + ox, tray.y + 20 + (i % 2) * 10 + oy, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Label
+  ctx.fillStyle = PALETTE.parchment;
+  ctx.font = '600 11px "Segoe UI", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(tray.name, cx, tray.y + tray.h - 12);
+
+  // Status dot on corner
+  ctx.fillStyle = tray.state === 'sterile' ? PALETTE.clean : PALETTE.danger;
+  ctx.beginPath();
+  ctx.arc(tray.x + tray.w - 14, tray.y + 14, 4.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+function drawParticles(ctx, particles) {
+  ctx.save();
+  for (const p of particles) {
+    ctx.globalAlpha = p.alpha;
+    ctx.fillStyle = p.kind === 'steam' ? '#eef5f0' : '#d8ebe2';
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  const radius = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.arcTo(x + w, y, x + w, y + h, radius);
+  ctx.arcTo(x + w, y + h, x, y + h, radius);
+  ctx.arcTo(x, y + h, x, y, radius);
+  ctx.arcTo(x, y, x + w, y, radius);
+  ctx.closePath();
+}
