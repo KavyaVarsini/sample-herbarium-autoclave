@@ -31,13 +31,21 @@ export class HerbariumGame {
     const allTrays = createFloraTrays();
     const isTutorial = level === 1;
     const isDual = level === 2;
-    const trays = isTutorial ? allTrays.slice(0, 1) : isDual ? allTrays.slice(0, 2) : allTrays;
+    const isTriple = level === 3;
+    const trays = isTutorial
+      ? allTrays.slice(0, 1)
+      : isDual
+        ? allTrays.slice(0, 2)
+        : isTriple
+          ? allTrays.slice(0, 3)
+          : allTrays;
 
     return {
       time: 0,
       level,
       cycles: 0,
       contaminationFaults: 0,
+      maxFaults: isTriple ? 3 : level > 3 ? 2 : 99,
       chambers: createChambers(),
       trays,
       particles: createAmbientParticles(28, WORLD.width, WORLD.height),
@@ -50,15 +58,18 @@ export class HerbariumGame {
       hoverChamberId: null,
       tidePhase: 'flood', // 'flood' (forward +) | 'ebb' (reverse -)
       tideTimer: 0,
-      tideDuration: isDual ? 8.0 : isTutorial ? 12.0 : 6.5,
+      tideDuration: isTriple ? 6.0 : isDual ? 8.0 : isTutorial ? 12.0 : 5.5,
       hazards: [],
       hazardSpawnTimer: isTutorial ? 9999 : isDual ? 2.5 : 2.0,
       levelComplete: false,
+      levelFailed: false,
       statusMessage: isTutorial
         ? 'Tutorial (Level 1): Drag Silver Fern into Autoclave A, check valve [V] & align [A], then press Seal & Cycle.'
         : isDual
           ? 'Level 2 (Dual Targets): Sterilize Silver Fern & Glass Orchid with tighter 8s tide cycles and spore drift!'
-          : 'Level ' + level + ': Sterilize and archive all 4 sealed flora trays. Watch out for spore drift!',
+          : isTriple
+            ? 'Level 3 (Triple Trays): Sterilize 3 specimens with 6s tide reversals! Fault limit: 3.'
+            : 'Level ' + level + ': Sterilize and archive all 4 sealed flora trays. Watch out for spore drift!',
     };
   }
 
@@ -317,6 +328,18 @@ export class HerbariumGame {
     );
   }
 
+  registerFault(reason) {
+    this.state.contaminationFaults += 1;
+    if (this.state.contaminationFaults >= this.state.maxFaults) {
+      this.state.levelFailed = true;
+      this.state.statusMessage = `Batch Failed (${this.state.contaminationFaults}/${this.state.maxFaults} faults): ${reason} Press [R] or Reset to retry.`;
+    } else {
+      const limitStr = this.state.maxFaults < 99 ? ` (${this.state.contaminationFaults}/${this.state.maxFaults} faults)` : '';
+      this.state.statusMessage = `${reason}${limitStr}`;
+    }
+    this.syncHud();
+  }
+
   archiveTray(tray) {
     if (tray.chamberId) {
       const prev = this.state.chambers.find((c) => c.id === tray.chamberId);
@@ -434,8 +457,7 @@ export class HerbariumGame {
         trayInChamber.state = 'contaminated';
         trayInChamber.spores = Math.max(trayInChamber.spores, 4);
       }
-      this.state.statusMessage = `Invalid config: ${check.reason}`;
-      this.syncHud();
+      this.registerFault(`Invalid config: ${check.reason}`);
       return false;
     }
     chamber.state = 'sterilizing';
