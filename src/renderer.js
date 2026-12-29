@@ -536,12 +536,27 @@ function drawChambers(ctx, state) {
       ctx.fill();
     }
 
-    // Small helper text inside empty chamber
+    // Small helper text inside empty chamber, or safe pressure band when loaded
     if (!chamber.trayId) {
       ctx.fillStyle = 'rgba(240, 232, 213, 0.35)';
       ctx.font = '12px "Segoe UI", sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText('Drop Tray Here', bayX + bayW / 2, bayY + bayH / 2 + 4);
+    } else {
+      const tray = state.trays.find((t) => t.id === chamber.trayId);
+      if (tray) {
+        const inBand =
+          chamber.targetPressure >= tray.safeMinKpa &&
+          chamber.targetPressure <= tray.safeMaxKpa;
+        ctx.fillStyle = inBand ? PALETTE.clean : PALETTE.danger;
+        ctx.font = '600 10px "Segoe UI", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(
+          `SET ${Math.round(chamber.targetPressure)} kPa · SAFE ${tray.safeMinKpa}–${tray.safeMaxKpa}`,
+          bayX + bayW / 2,
+          bayY + 18
+        );
+      }
     }
 
     ctx.restore();

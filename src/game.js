@@ -96,7 +96,9 @@ export class HerbariumGame {
       if (chamber.state === 'sterilizing') {
         chamber.progress += dt / chamber.duration;
         chamber.temperature = Math.min(125, chamber.temperature + dt * 32);
-        chamber.pressure = Math.min(208, chamber.pressure + dt * 36);
+        // Ramp chamber pressure smoothly toward the player's targetPressure
+        const diff = chamber.targetPressure - chamber.pressure;
+        chamber.pressure += Math.sign(diff) * Math.min(Math.abs(diff), dt * 48);
 
         // Emit steam particles while sterilizing
         if (Math.random() < dt * 10) {
@@ -113,14 +115,28 @@ export class HerbariumGame {
 
         if (chamber.progress >= 1) {
           chamber.progress = 1;
-          chamber.state = 'complete';
           chamber.doorOpen = 1;
           const tray = this.state.trays.find((t) => t.id === chamber.trayId);
-          if (tray) {
-            tray.state = 'sterile';
-            tray.spores = 0;
+          const inSafeBand =
+            !tray ||
+            (chamber.targetPressure >= tray.safeMinKpa &&
+              chamber.targetPressure <= tray.safeMaxKpa);
+
+          if (inSafeBand) {
+            chamber.state = 'complete';
+            if (tray) {
+              tray.state = 'sterile';
+              tray.spores = 0;
+            }
+            this.state.statusMessage = `${chamber.label} sterilized cleanly at ${Math.round(chamber.targetPressure)} kPa! Click tray to archive.`;
+          } else {
+            chamber.state = 'contaminated';
+            if (tray) {
+              tray.state = 'contaminated';
+              tray.spores = Math.max(tray.spores, 4);
+            }
+            this.state.statusMessage = `${chamber.label} pressure fault! ${tray.name} needs ${tray.safeMinKpa}–${tray.safeMaxKpa} kPa (set ${Math.round(chamber.targetPressure)} kPa).`;
           }
-          this.state.statusMessage = `${chamber.label} cycle complete! Click the sterile tray to archive it.`;
           anyChanged = true;
         }
       } else {
@@ -261,12 +277,14 @@ export class HerbariumGame {
       this.syncHud();
       return;
     }
-    const next = Math.max(101, Math.min(208, ch.pressure + delta));
-    if (next === ch.pressure) {
-      this.state.statusMessage = `${ch.label} pressure already at safe limit (${Math.round(ch.pressure)} kPa).`;
+    const next = Math.max(101, Math.min(208, ch.targetPressure + delta));
+    if (next === ch.targetPressure) {
+      this.state.statusMessage = `${ch.label} target pressure already at safe limit (${Math.round(ch.targetPressure)} kPa).`;
     } else {
-      ch.pressure = next;
-      this.state.statusMessage = `${ch.label} target pressure adjusted to ${Math.round(ch.pressure)} kPa.`;
+      ch.targetPressure = next;
+      const tray = ch.trayId ? this.state.trays.find((t) => t.id === ch.trayId) : null;
+      const bandHint = tray ? ` (safe: ${tray.safeMinKpa}–${tray.safeMaxKpa} kPa)` : '';
+      this.state.statusMessage = `${ch.label} target pressure set to ${Math.round(ch.targetPressure)} kPa${bandHint}.`;
     }
     this.syncHud();
   }
