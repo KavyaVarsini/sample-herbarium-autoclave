@@ -262,10 +262,36 @@ export class HerbariumGame {
         return;
       }
 
-      // Clicking a loaded chamber starts its sterilization cycle
+      // Check interactive pressure valves first
+      for (const ch of this.state.chambers) {
+        if (ch.valve && ch.valve.contains(pt.x, pt.y)) {
+          ch.valve.toggle();
+          this.state.statusMessage = `${ch.label} pressure valve ${ch.valve.open ? 'OPEN' : 'CLOSED'}.`;
+          this.syncHud();
+          return;
+        }
+        if (ch.alignment && ch.alignment.contains(pt.x, pt.y)) {
+          ch.alignment.toggle();
+          this.state.statusMessage = `${ch.label} tray alignment set to ${ch.alignment.aligned ? 'ALIGNED' : 'OFFSET'}.`;
+          this.syncHud();
+          return;
+        }
+      }
+
+      // Clicking a loaded or contaminated chamber starts its sterilization cycle
       const chamber = this.hitChamber(pt);
-      if (chamber && chamber.state === 'loaded' && chamber.trayId) {
+      if (chamber && (chamber.state === 'loaded' || chamber.state === 'contaminated') && chamber.trayId) {
         const trayInChamber = this.state.trays.find((t) => t.id === chamber.trayId);
+        if (!chamber.valve.open || !chamber.alignment.aligned) {
+          chamber.state = 'contaminated';
+          if (trayInChamber) {
+            trayInChamber.state = 'contaminated';
+            trayInChamber.spores = Math.max(trayInChamber.spores, 4);
+          }
+          this.state.statusMessage = `${chamber.label} fault! Open valve and align tray before sterilizing.`;
+          this.syncHud();
+          return;
+        }
         chamber.state = 'sterilizing';
         chamber.progress = 0;
         chamber.duration = trayInChamber ? trayInChamber.cycleDuration : 4.0;

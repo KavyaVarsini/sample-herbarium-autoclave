@@ -1,19 +1,115 @@
 import { LAYOUT, SPECIMENS } from './config.js';
 
 /**
+ * Reusable interactive PressureValve entity linked to an autoclave chamber.
+ */
+export class PressureValve {
+  constructor(chamberId, x, y) {
+    this.chamberId = chamberId;
+    this.x = x;
+    this.y = y;
+    this.radius = 11;
+    this.open = true; // true = ready to pressurize
+    this.rotation = 0;
+  }
+
+  toggle() {
+    this.open = !this.open;
+    this.rotation += Math.PI / 2;
+  }
+
+  contains(px, py) {
+    const dx = px - this.x;
+    const dy = py - this.y;
+    return dx * dx + dy * dy <= (this.radius + 5) * (this.radius + 5);
+  }
+}
+
+/**
+ * Reusable interactive AlignmentControl entity for a chamber.
+ */
+export class AlignmentControl {
+  constructor(chamberId, x, y) {
+    this.chamberId = chamberId;
+    this.x = x;
+    this.y = y;
+    this.w = 56;
+    this.h = 18;
+    this.aligned = true;
+  }
+
+  toggle() {
+    this.aligned = !this.aligned;
+  }
+
+  contains(px, py) {
+    return px >= this.x && px <= this.x + this.w && py >= this.y && py <= this.y + this.h;
+  }
+}
+
+/**
+ * Reusable AutoclaveChamber entity supporting visual states:
+ * 'inactive' (idle), 'processing' (sterilizing), 'sterilized' (complete), 'contaminated'.
+ */
+export class AutoclaveChamber {
+  constructor(slot) {
+    Object.assign(this, slot);
+    this.trayId = null;
+    this.state = 'idle'; // 'idle' | 'loaded' | 'sterilizing' | 'complete' | 'contaminated'
+    this.progress = 0;
+    this.duration = 4.0;
+    this.temperature = 24;
+    this.pressure = 101;
+    this.doorOpen = 1; // 0 = sealed, 1 = open
+    this.valve = new PressureValve(slot.id, slot.x + slot.w / 2 + 18, 246);
+    this.alignment = new AlignmentControl(slot.id, slot.x + 18, slot.y + slot.h + 10);
+  }
+
+  getVisualState() {
+    if (this.state === 'sterilizing') return 'processing';
+    if (this.state === 'complete') return 'sterilized';
+    if (this.state === 'contaminated') return 'contaminated';
+    return 'inactive';
+  }
+}
+
+/**
+ * Reusable FloraTray entity.
+ */
+export class FloraTray {
+  constructor(specimen, slot, index) {
+    this.id = `tray-${index + 1}`;
+    this.specimenId = specimen.id;
+    this.name = specimen.name;
+    this.color = specimen.color;
+    this.accent = specimen.accent;
+    this.targetTemp = specimen.targetTemp;
+    this.cycleDuration = specimen.cycleDuration;
+    this.x = slot.x;
+    this.y = slot.y;
+    this.homeX = slot.x;
+    this.homeY = slot.y;
+    this.w = slot.w;
+    this.h = slot.h;
+    this.state = 'raw'; // 'raw' | 'in_chamber' | 'sterile' | 'contaminated' | 'archived'
+    this.chamberId = null;
+    this.spores = 3 + (index % 2);
+    this.shimmer = 0;
+  }
+
+  getVisualState() {
+    if (this.state === 'sterile' || this.state === 'archived') return 'sterilized';
+    if (this.state === 'contaminated') return 'contaminated';
+    if (this.state === 'in_chamber') return 'processing';
+    return 'inactive';
+  }
+}
+
+/**
  * Creates the initial set of autoclave chambers.
  */
 export function createChambers() {
-  return LAYOUT.chamberSlots.map((slot) => ({
-    ...slot,
-    trayId: null,
-    state: 'idle', // 'idle' | 'loaded' | 'sterilizing' | 'complete'
-    progress: 0,
-    duration: 4.0,
-    temperature: 24,
-    pressure: 101,
-    doorOpen: 1, // 0 = sealed, 1 = open
-  }));
+  return LAYOUT.chamberSlots.map((slot) => new AutoclaveChamber(slot));
 }
 
 /**
@@ -22,25 +118,7 @@ export function createChambers() {
 export function createFloraTrays() {
   return SPECIMENS.map((specimen, index) => {
     const slot = LAYOUT.intakeSlots[index];
-    return {
-      id: `tray-${index + 1}`,
-      specimenId: specimen.id,
-      name: specimen.name,
-      color: specimen.color,
-      accent: specimen.accent,
-      targetTemp: specimen.targetTemp,
-      cycleDuration: specimen.cycleDuration,
-      x: slot.x,
-      y: slot.y,
-      homeX: slot.x,
-      homeY: slot.y,
-      w: slot.w,
-      h: slot.h,
-      state: 'raw', // 'raw' | 'in_chamber' | 'sterile' | 'archived'
-      chamberId: null,
-      spores: 3 + (index % 2),
-      shimmer: 0,
-    };
+    return new FloraTray(specimen, slot, index);
   });
 }
 

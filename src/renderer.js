@@ -164,15 +164,27 @@ function drawPressurePipes(ctx, state) {
     ctx.fillRect(cx - 9, pipeY + 14, 18, 5);
     ctx.fillRect(cx - 9, c.y - 6, 18, 6);
 
-    // Valve wheel
-    const vy = pipeY + 34;
-    ctx.strokeStyle = isPressurized ? PALETTE.active : '#a84f44';
-    ctx.lineWidth = 2.5;
+    // Valve wheel (interactive)
+    const v = c.valve;
+    ctx.save();
+    ctx.translate(v.x, v.y);
+    ctx.rotate(v.rotation);
+    ctx.strokeStyle = v.open ? (isPressurized ? PALETTE.active : PALETTE.clean) : PALETTE.danger;
+    ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.arc(cx + 18, vy, 8, 0, Math.PI * 2);
+    ctx.arc(0, 0, v.radius - 1, 0, Math.PI * 2);
     ctx.stroke();
+    // Spokes
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-v.radius + 2, 0);
+    ctx.lineTo(v.radius - 2, 0);
+    ctx.moveTo(0, -v.radius + 2);
+    ctx.lineTo(0, v.radius - 2);
+    ctx.stroke();
+    ctx.restore();
     ctx.fillStyle = PALETTE.brassDark;
-    ctx.fillRect(cx + 4, vy - 2, 10, 4);
+    ctx.fillRect(cx + 4, v.y - 2, 6, 4);
   }
   ctx.restore();
 }
@@ -446,16 +458,43 @@ function drawChambers(ctx, state) {
     ctx.textAlign = 'left';
     ctx.fillText(chamber.label, chamber.x + 18, chamber.y + 28);
 
-    // Status LED indicator
+    // Status LED indicator & visual state badge
+    const visualState = chamber.getVisualState ? chamber.getVisualState() : 'inactive';
     let ledColor = '#5e736b';
-    if (chamber.state === 'loaded') ledColor = PALETTE.danger;
-    if (chamber.state === 'sterilizing') ledColor = PALETTE.active;
-    if (chamber.state === 'complete') ledColor = PALETTE.clean;
+    if (chamber.state === 'loaded') ledColor = PALETTE.brassLight;
+    if (visualState === 'processing') ledColor = PALETTE.active;
+    if (visualState === 'sterilized') ledColor = PALETTE.clean;
+    if (visualState === 'contaminated') ledColor = PALETTE.danger;
 
     ctx.fillStyle = ledColor;
     ctx.beginPath();
     ctx.arc(chamber.x + chamber.w - 24, chamber.y + 24, 6, 0, Math.PI * 2);
     ctx.fill();
+
+    // Interactive alignment control below chamber
+    if (chamber.alignment) {
+      const a = chamber.alignment;
+      ctx.fillStyle = a.aligned ? 'rgba(118, 212, 159, 0.22)' : 'rgba(212, 106, 94, 0.25)';
+      ctx.strokeStyle = a.aligned ? PALETTE.clean : PALETTE.danger;
+      ctx.lineWidth = 1.5;
+      roundRect(ctx, a.x, a.y, a.w, a.h, 5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = PALETTE.parchment;
+      ctx.font = '600 9px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(a.aligned ? 'ALIGNED' : 'OFFSET', a.x + a.w / 2, a.y + 12.5);
+    }
+
+    // Visual state label right of alignment control
+    ctx.fillStyle = ledColor;
+    ctx.font = '600 9px "Segoe UI", sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText(
+      visualState.toUpperCase(),
+      chamber.x + chamber.w - 18,
+      chamber.y + chamber.h + 22
+    );
 
     // Analog pressure gauge mini-dial
     const gx = chamber.x + chamber.w - 50;
