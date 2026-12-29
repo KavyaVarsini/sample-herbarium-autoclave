@@ -2,6 +2,9 @@ import { LAYOUT, WORLD } from './config.js';
 import { createAmbientParticles, createChambers, createFloraTrays } from './entities.js';
 import { renderScene } from './renderer.js';
 
+const STORAGE_KEY = 'herbarium_autoclave_progress_v1';
+const MAX_LEVEL = 4;
+
 /**
  * Main Herbarium Autoclave game controller and simulation loop.
  */
@@ -12,6 +15,7 @@ export class HerbariumGame {
     this.hud = hud;
     this.rafId = null;
     this.lastTimestamp = 0;
+    this.progress = this.loadProgress();
 
     this.viewport = {
       width: window.innerWidth,
@@ -21,9 +25,45 @@ export class HerbariumGame {
       offsetY: 0,
     };
 
-    this.state = this.createInitialState();
+    this.state = this.createInitialState(1);
     this.bindEvents();
     this.resize();
+    this.syncHud();
+  }
+
+  loadProgress() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        return {
+          unlockedLevel: Math.min(MAX_LEVEL, Math.max(1, Number(parsed.unlockedLevel) || 1)),
+          completedLevels: Array.isArray(parsed.completedLevels) ? parsed.completedLevels : [],
+          bestCycles: parsed.bestCycles && typeof parsed.bestCycles === 'object' ? parsed.bestCycles : {},
+        };
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+    return { unlockedLevel: 1, completedLevels: [], bestCycles: {} };
+  }
+
+  saveProgress() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.progress));
+    } catch {
+      // Ignore storage access errors
+    }
+  }
+
+  selectLevel(level) {
+    if (level < 1 || level > MAX_LEVEL) return;
+    if (level > this.progress.unlockedLevel) {
+      this.state.statusMessage = `Level ${level} is locked — complete Level ${level - 1} first.`;
+      this.syncHud();
+      return;
+    }
+    this.state = this.createInitialState(level);
     this.syncHud();
   }
 
@@ -281,6 +321,20 @@ export class HerbariumGame {
     if (this.hud.cycles) this.hud.cycles.textContent = String(this.state.cycles);
     if (this.hud.pressure) this.hud.pressure.textContent = `${peakPressure} kPa`;
     if (this.hud.status) this.hud.status.textContent = this.state.statusMessage;
+    if (this.hud.levelButtons) {
+      for (const btn of this.hud.levelButtons) {
+        const lvl = Number(btn.dataset.level);
+        btn.disabled = lvl > this.progress.unlockedLevel;
+        btn.classList.toggle('active', lvl === this.state.level);
+        btn.classList.toggle('completed', this.progress.completedLevels.includes(lvl));
+        const best = this.progress.bestCycles[lvl];
+        btn.title = best
+          ? `Level ${lvl} (Best: ${best} cycle${best > 1 ? 's' : ''})`
+          : lvl > this.progress.unlockedLevel
+            ? `Level ${lvl} (Locked)`
+            : `Level ${lvl}`;
+      }
+    }
   }
 
   resize() {
@@ -356,12 +410,25 @@ export class HerbariumGame {
     const archivedCount = this.state.trays.filter((t) => t.state === 'archived').length;
     if (archivedCount === this.state.trays.length) {
       this.state.levelComplete = true;
-      if (this.state.level === 1) {
+      const lvl = this.state.level;
+      if (!this.progress.completedLevels.includes(lvl)) {
+        this.progress.completedLevels.push(lvl);
+      }
+      const prevBest = this.progress.bestCycles[lvl];
+      if (prevBest === undefined || this.state.cycles < prevBest) {
+        this.progress.bestCycles[lvl] = this.state.cycles;
+      }
+      if (lvl >= this.progress.unlockedLevel && lvl < MAX_LEVEL) {
+        this.progress.unlockedLevel = lvl + 1;
+      }
+      this.saveProgress();
+
+      if (lvl === 1) {
         this.state.statusMessage =
           'Level 1 Tutorial Complete! Press [N] to advance to Level 2 (Full Conservatory + Spore Drift) or [R] to replay.';
       } else {
         this.state.statusMessage =
-          `Batch ${this.state.level} Complete! All sealed flora trays are sterile and archived. Press [N] for next batch or [R] to reset.`;
+          `Batch ${lvl} Complete! Saved progress. Press [N] for next batch or [R] to replay.`;
       }
     } else {
       this.state.statusMessage = `Archived ${tray.name}. ${this.state.trays.length - archivedCount} remaining.`;

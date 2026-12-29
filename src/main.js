@@ -12,10 +12,18 @@ function bootstrap() {
     cycles: document.getElementById('hud-cycles'),
     pressure: document.getElementById('hud-pressure'),
     status: document.getElementById('hud-status'),
+    levelButtons: Array.from(document.querySelectorAll('.lvl-btn')),
   };
 
   const game = new HerbariumGame(canvas, hud);
   game.start();
+
+  for (const btn of hud.levelButtons) {
+    btn.addEventListener('click', () => {
+      const lvl = Number(btn.dataset.level);
+      game.selectLevel(lvl);
+    });
+  }
 
   const btnCycleAll = document.getElementById('btn-cycle-all');
   const btnReset = document.getElementById('btn-reset');
