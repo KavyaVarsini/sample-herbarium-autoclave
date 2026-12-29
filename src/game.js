@@ -3,7 +3,7 @@ import { createAmbientParticles, createChambers, createFloraTrays } from './enti
 import { renderScene } from './renderer.js';
 
 const STORAGE_KEY = 'herbarium_autoclave_progress_v1';
-const MAX_LEVEL = 4;
+const MAX_LEVEL = 6;
 
 /**
  * Main Herbarium Autoclave game controller and simulation loop.
@@ -148,6 +148,8 @@ export class HerbariumGame {
     const isTutorial = level === 1;
     const isDual = level === 2;
     const isTriple = level === 3;
+    const isBonus1 = level === 5;
+    const isBonus2 = level === 6;
     const trays = isTutorial
       ? allTrays.slice(0, 1)
       : isDual
@@ -156,12 +158,23 @@ export class HerbariumGame {
           ? allTrays.slice(0, 3)
           : allTrays;
 
+    // Bonus stages mark trays as fragile (narrower tolerance & higher pressure sensitivity)
+    if (isBonus1 || isBonus2) {
+      for (const tray of trays) {
+        tray.fragile = true;
+        if (isBonus2) {
+          tray.safeMinKpa = Math.min(tray.safeMaxKpa - 15, tray.safeMinKpa + 5);
+          tray.safeMaxKpa = Math.max(tray.safeMinKpa + 15, tray.safeMaxKpa - 5);
+        }
+      }
+    }
+
     return {
       time: 0,
       level,
       cycles: 0,
       contaminationFaults: 0,
-      maxFaults: isTriple ? 3 : level > 3 ? 2 : 99,
+      maxFaults: isBonus2 ? 1 : isBonus1 ? 2 : isTriple ? 3 : level === 4 ? 2 : 99,
       chambers: createChambers(),
       trays,
       particles: createAmbientParticles(28, WORLD.width, WORLD.height),
@@ -174,13 +187,13 @@ export class HerbariumGame {
       hoverChamberId: null,
       tidePhase: 'flood', // 'flood' (forward +) | 'ebb' (reverse -)
       tideTimer: 0,
-      tideDuration: isTriple ? 6.0 : isDual ? 8.0 : isTutorial ? 12.0 : 5.0,
+      tideDuration: isBonus2 ? 3.6 : isBonus1 ? 4.2 : isTriple ? 6.0 : isDual ? 8.0 : isTutorial ? 12.0 : 5.0,
       tideReversalWarning: false,
       bufferPressure: 140, // shared pressure buffer chamber reserve
       isolationGateOpen: true, // true = open (hazards can pass), false = sealed (blocks spore drift)
       isolationGateTimer: 0,
       hazards: [],
-      hazardSpawnTimer: isTutorial ? 9999 : isDual ? 2.5 : 1.8,
+      hazardSpawnTimer: isTutorial ? 9999 : isBonus2 ? 1.2 : isBonus1 ? 1.5 : isDual ? 2.5 : 1.8,
       levelComplete: false,
       levelFailed: false,
       statusMessage: isTutorial
@@ -189,7 +202,11 @@ export class HerbariumGame {
           ? 'Level 2 (Dual Targets): Sterilize Silver Fern & Glass Orchid with tighter 8s tide cycles and spore drift!'
           : isTriple
             ? 'Level 3 (Triple Trays): Sterilize 3 specimens with 6s tide reversals! Fault limit: 3.'
-            : 'Level ' + level + ' (Advanced Conservatory): 4 specimens, 5s tide reversals & strict 2-fault limit!',
+            : isBonus1
+              ? 'Bonus I (Level 5): Fragile Flora Network — 4.2s tide reversals, use Isolation Gate [G] to block spores!'
+              : isBonus2
+                ? 'Bonus II (Level 6): Master Conservatory — narrower safe bands, 3.6s reversals & 1-fault limit!'
+                : 'Level ' + level + ' (Advanced Conservatory): 4 specimens, 5s tide reversals & strict 2-fault limit!',
     };
   }
 
