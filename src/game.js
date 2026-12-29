@@ -42,6 +42,9 @@ export class HerbariumGame {
       dragOffsetY: 0,
       hoverTrayId: null,
       hoverChamberId: null,
+      tidePhase: 'flood', // 'flood' (forward +) | 'ebb' (reverse -)
+      tideTimer: 0,
+      tideDuration: 12.0,
       statusMessage:
         'Keys: [1-3] Select · [V] Valve · [A] Align · [↑/↓] Pressure · [Enter] Cycle · [R] Reset',
     };
@@ -90,15 +93,29 @@ export class HerbariumGame {
   update(dt) {
     this.state.time += dt;
 
+    // Periodic tide current cycle (flood <-> ebb)
+    this.state.tideTimer += dt;
+    if (this.state.tideTimer >= this.state.tideDuration) {
+      this.state.tideTimer = 0;
+      this.state.tidePhase = this.state.tidePhase === 'flood' ? 'ebb' : 'flood';
+      this.state.statusMessage =
+        this.state.tidePhase === 'flood'
+          ? 'Tide Current: FLOOD phase — pressure flowing forward (→).'
+          : 'Tide Current: EBB phase — pressure flow reversed (←).';
+    }
+
     // Update autoclave chambers
     let anyChanged = false;
+    const tideDir = this.state.tidePhase === 'flood' ? 1 : -1;
     for (const chamber of this.state.chambers) {
       if (chamber.state === 'sterilizing') {
         chamber.progress += dt / chamber.duration;
         chamber.temperature = Math.min(125, chamber.temperature + dt * 32);
-        // Ramp chamber pressure smoothly toward the player's targetPressure
+        // Ramp chamber pressure smoothly toward the player's targetPressure, nudged by tide flow if valve is open
         const diff = chamber.targetPressure - chamber.pressure;
-        chamber.pressure += Math.sign(diff) * Math.min(Math.abs(diff), dt * 48);
+        const tideDrift = chamber.valve.open ? tideDir * dt * 6 : 0;
+        chamber.pressure += Math.sign(diff) * Math.min(Math.abs(diff), dt * 48) + tideDrift;
+        chamber.pressure = Math.max(101, Math.min(208, chamber.pressure));
 
         // Emit steam particles while sterilizing
         if (Math.random() < dt * 10) {

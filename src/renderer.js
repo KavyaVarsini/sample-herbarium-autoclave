@@ -154,6 +154,23 @@ function drawPressurePipes(ctx, state) {
   ctx.fillStyle = pipeGrad;
   ctx.fillRect(195, pipeY - 6, 895, 12);
 
+  // Animated directional flow chevrons (FLOOD = right, EBB = left)
+  const isFlood = state.tidePhase !== 'ebb';
+  const dir = isFlood ? 1 : -1;
+  const spacing = 64;
+  const offset = ((state.time * 42 * dir) % spacing + spacing) % spacing;
+  ctx.save();
+  ctx.strokeStyle = isFlood ? 'rgba(118, 212, 159, 0.85)' : 'rgba(242, 180, 92, 0.85)';
+  ctx.lineWidth = 2;
+  for (let x = 215 + offset; x < 1070; x += spacing) {
+    ctx.beginPath();
+    ctx.moveTo(x - dir * 5, pipeY - 4);
+    ctx.lineTo(x + dir * 4, pipeY);
+    ctx.lineTo(x - dir * 5, pipeY + 4);
+    ctx.stroke();
+  }
+  ctx.restore();
+
   // Vertical drop pipes feeding each autoclave chamber
   for (const c of state.chambers) {
     const cx = c.x + c.w / 2;
@@ -276,17 +293,22 @@ function drawControlPanel(ctx, state) {
     ctx.stroke();
   });
 
-  // Mini analog gauge readout
+  // Mini analog gauge readout & current tide phase
+  const isFlood = state.tidePhase !== 'ebb';
+  ctx.fillStyle = isFlood ? PALETTE.clean : PALETTE.active;
+  ctx.font = '700 10px "Segoe UI", sans-serif';
+  ctx.fillText(isFlood ? 'FLOOD →' : '← EBB', px + pw / 2, py + 72);
+
   ctx.fillStyle = 'rgba(240, 232, 213, 0.72)';
-  ctx.font = '600 11px "Segoe UI", sans-serif';
+  ctx.font = '600 10px "Segoe UI", sans-serif';
   ctx.fillText(
     activeCount > 0 ? `ACTIVE: ${activeCount}` : 'STANDBY',
     px + pw / 2,
-    py + 82
+    py + 88
   );
   ctx.fillStyle = 'rgba(166, 185, 176, 0.65)';
-  ctx.font = '10px "Segoe UI", sans-serif';
-  ctx.fillText('101–208 kPa', px + pw / 2, py + 98);
+  ctx.font = '9px "Segoe UI", sans-serif';
+  ctx.fillText('101–208 kPa', px + pw / 2, py + 102);
   ctx.restore();
 }
 
