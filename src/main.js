@@ -1,4 +1,5 @@
 import { HerbariumGame } from './game.js';
+import { sound } from './audio.js';
 
 function bootstrap() {
   const canvas = document.getElementById('game-canvas');
@@ -27,6 +28,13 @@ function bootstrap() {
   const game = new HerbariumGame(canvas, hud);
   game.start();
 
+  const btnMute = document.getElementById('btn-mute');
+  if (btnMute) {
+    btnMute.addEventListener('click', () => {
+      const muted = sound.toggleMute();
+      btnMute.textContent = muted ? 'SFX Off' : 'SFX On';
+    });
+  }
   if (hud.btnPause) {
     hud.btnPause.addEventListener('click', () => game.togglePause());
   }
