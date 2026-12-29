@@ -30,12 +30,14 @@ export class HerbariumGame {
   createInitialState(level = 1) {
     const allTrays = createFloraTrays();
     const isTutorial = level === 1;
-    const trays = isTutorial ? allTrays.slice(0, 1) : allTrays;
+    const isDual = level === 2;
+    const trays = isTutorial ? allTrays.slice(0, 1) : isDual ? allTrays.slice(0, 2) : allTrays;
 
     return {
       time: 0,
       level,
       cycles: 0,
+      contaminationFaults: 0,
       chambers: createChambers(),
       trays,
       particles: createAmbientParticles(28, WORLD.width, WORLD.height),
@@ -48,13 +50,15 @@ export class HerbariumGame {
       hoverChamberId: null,
       tidePhase: 'flood', // 'flood' (forward +) | 'ebb' (reverse -)
       tideTimer: 0,
-      tideDuration: 12.0,
+      tideDuration: isDual ? 8.0 : isTutorial ? 12.0 : 6.5,
       hazards: [],
-      hazardSpawnTimer: isTutorial ? 9999 : 3.0,
+      hazardSpawnTimer: isTutorial ? 9999 : isDual ? 2.5 : 2.0,
       levelComplete: false,
       statusMessage: isTutorial
         ? 'Tutorial (Level 1): Drag Silver Fern into Autoclave A, check valve [V] & align [A], then press Seal & Cycle.'
-        : 'Level ' + level + ': Sterilize and archive all 4 sealed flora trays. Watch out for spore drift!',
+        : isDual
+          ? 'Level 2 (Dual Targets): Sterilize Silver Fern & Glass Orchid with tighter 8s tide cycles and spore drift!'
+          : 'Level ' + level + ': Sterilize and archive all 4 sealed flora trays. Watch out for spore drift!',
     };
   }
 
