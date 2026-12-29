@@ -6,9 +6,13 @@ import { LAYOUT, PALETTE, WORLD } from './config.js';
 export function renderScene(ctx, state, viewport) {
   const { scale, offsetX, offsetY, width, height } = viewport;
 
-  // Clear full physical viewport
+  // Clear full physical viewport with seamless conservatory backdrop gradient
   ctx.save();
-  ctx.fillStyle = PALETTE.skyBottom;
+  const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
+  bgGrad.addColorStop(0, '#182e28');
+  bgGrad.addColorStop(0.65, '#12221d');
+  bgGrad.addColorStop(1, '#0c1613');
+  ctx.fillStyle = bgGrad;
   ctx.fillRect(0, 0, width, height);
 
   // Enter virtual 1280x720 coordinate space
@@ -16,6 +20,9 @@ export function renderScene(ctx, state, viewport) {
   ctx.scale(scale, scale);
 
   drawConservatoryBackground(ctx, state.time);
+  drawPressurePipes(ctx, state);
+  drawPressedFloraCabinets(ctx);
+  drawControlPanel(ctx, state);
   drawStoneBench(ctx);
   drawArchiveShelf(ctx, state);
   drawChambers(ctx, state);
@@ -116,6 +123,159 @@ function drawConservatoryBackground(ctx, time) {
   drawHangingVine(ctx, 130, 88, 135, time);
   drawHangingVine(ctx, 1150, 96, 150, time + 1.4);
   drawHangingVine(ctx, 1085, 78, 95, time + 2.6);
+  drawHangingVine(ctx, 225, 82, 92, time + 0.8);
+
+  // Subtle diagonal glass reflections on conservatory walls
+  ctx.save();
+  ctx.fillStyle = 'rgba(220, 245, 236, 0.045)';
+  const panes = [110, 430, 750, 1070];
+  for (const px of panes) {
+    ctx.beginPath();
+    ctx.moveTo(px, 0);
+    ctx.lineTo(px + 55, 0);
+    ctx.lineTo(px - 45, LAYOUT.benchY);
+    ctx.lineTo(px - 100, LAYOUT.benchY);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawPressurePipes(ctx, state) {
+  ctx.save();
+  const isPressurized = state.chambers.some((c) => c.state === 'sterilizing');
+
+  // Overhead horizontal brass steam manifold
+  const pipeY = 212;
+  const pipeGrad = ctx.createLinearGradient(0, pipeY - 7, 0, pipeY + 7);
+  pipeGrad.addColorStop(0, '#f0d592');
+  pipeGrad.addColorStop(0.5, PALETTE.brassMid);
+  pipeGrad.addColorStop(1, '#5e461d');
+  ctx.fillStyle = pipeGrad;
+  ctx.fillRect(195, pipeY - 6, 895, 12);
+
+  // Vertical drop pipes feeding each autoclave chamber
+  for (const c of state.chambers) {
+    const cx = c.x + c.w / 2;
+    ctx.fillStyle = PALETTE.brassMid;
+    ctx.fillRect(cx - 5, pipeY + 4, 10, c.y - pipeY - 2);
+    // Flange collars
+    ctx.fillStyle = PALETTE.brassLight;
+    ctx.fillRect(cx - 9, pipeY + 14, 18, 5);
+    ctx.fillRect(cx - 9, c.y - 6, 18, 6);
+
+    // Valve wheel
+    const vy = pipeY + 34;
+    ctx.strokeStyle = isPressurized ? PALETTE.active : '#a84f44';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(cx + 18, vy, 8, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = PALETTE.brassDark;
+    ctx.fillRect(cx + 4, vy - 2, 10, 4);
+  }
+  ctx.restore();
+}
+
+function drawPressedFloraCabinets(ctx) {
+  const cabinets = [
+    { x: 24, y: 248, w: 158, h: 210, title: 'FLORA I' },
+    { x: 1098, y: 248, w: 158, h: 210, title: 'FLORA II' },
+  ];
+
+  for (const cab of cabinets) {
+    ctx.save();
+    // Wooden Victorian cabinet frame
+    ctx.fillStyle = '#2b241d';
+    ctx.strokeStyle = PALETTE.brassMid;
+    ctx.lineWidth = 2;
+    roundRect(ctx, cab.x, cab.y, cab.w, cab.h, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    // Header plaque
+    ctx.fillStyle = PALETTE.brassLight;
+    ctx.font = '700 10px "Georgia", serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(cab.title, cab.x + cab.w / 2, cab.y + 19);
+
+    // Specimen drawers with glass fronts and pressed leaf silhouettes
+    for (let row = 0; row < 3; row++) {
+      const dy = cab.y + 30 + row * 56;
+      ctx.fillStyle = 'rgba(235, 224, 198, 0.14)';
+      ctx.strokeStyle = 'rgba(196, 173, 118, 0.45)';
+      ctx.lineWidth = 1;
+      roundRect(ctx, cab.x + 12, dy, cab.w - 24, 46, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      // Brass drawer pull
+      ctx.fillStyle = PALETTE.brassMid;
+      roundRect(ctx, cab.x + cab.w / 2 - 14, dy + 36, 28, 4, 2);
+      ctx.fill();
+
+      // Pressed botanical silhouette
+      ctx.fillStyle = row === 1 ? 'rgba(168, 207, 99, 0.35)' : 'rgba(94, 199, 143, 0.35)';
+      ctx.beginPath();
+      ctx.ellipse(cab.x + 48, dy + 22, 16, 6, -0.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(cab.x + 104, dy + 20, 14, 5, 0.35, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+
+function drawControlPanel(ctx, state) {
+  const px = 28;
+  const py = 524;
+  const pw = 128;
+  const ph = 114;
+  const activeCount = state.chambers.filter((c) => c.state === 'sterilizing').length;
+
+  ctx.save();
+  ctx.fillStyle = '#1a2521';
+  ctx.strokeStyle = PALETTE.brassMid;
+  ctx.lineWidth = 2;
+  roundRect(ctx, px, py, pw, ph, 10);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = PALETTE.brassLight;
+  ctx.font = '700 10px "Segoe UI", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('MANIFOLD CTRL', px + pw / 2, py + 18);
+
+  // Three status lamps corresponding to Chambers A, B, C
+  state.chambers.forEach((c, i) => {
+    const lx = px + 30 + i * 34;
+    const ly = py + 44;
+    let color = '#465952';
+    if (c.state === 'loaded') color = PALETTE.danger;
+    if (c.state === 'sterilizing') color = PALETTE.active;
+    if (c.state === 'complete') color = PALETTE.clean;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(lx, ly, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  });
+
+  // Mini analog gauge readout
+  ctx.fillStyle = 'rgba(240, 232, 213, 0.72)';
+  ctx.font = '600 11px "Segoe UI", sans-serif';
+  ctx.fillText(
+    activeCount > 0 ? `ACTIVE: ${activeCount}` : 'STANDBY',
+    px + pw / 2,
+    py + 82
+  );
+  ctx.fillStyle = 'rgba(166, 185, 176, 0.65)';
+  ctx.font = '10px "Segoe UI", sans-serif';
+  ctx.fillText('101–208 kPa', px + pw / 2, py + 98);
+  ctx.restore();
 }
 
 function drawHangingVine(ctx, startX, startY, length, time) {
