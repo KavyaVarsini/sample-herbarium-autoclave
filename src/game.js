@@ -175,6 +175,10 @@ export class HerbariumGame {
       tidePhase: 'flood', // 'flood' (forward +) | 'ebb' (reverse -)
       tideTimer: 0,
       tideDuration: isTriple ? 6.0 : isDual ? 8.0 : isTutorial ? 12.0 : 5.0,
+      tideReversalWarning: false,
+      bufferPressure: 140, // shared pressure buffer chamber reserve
+      isolationGateOpen: true, // true = open (hazards can pass), false = sealed (blocks spore drift)
+      isolationGateTimer: 0,
       hazards: [],
       hazardSpawnTimer: isTutorial ? 9999 : isDual ? 2.5 : 1.8,
       levelComplete: false,
@@ -242,10 +246,13 @@ export class HerbariumGame {
     if (this.mode !== 'playing') return;
     this.state.time += dt;
 
-    // Periodic tide current cycle (flood <-> ebb)
+    // Periodic tide current cycle (flood <-> ebb) with 1.5s delayed reversal warning
     this.state.tideTimer += dt;
+    const remTide = this.state.tideDuration - this.state.tideTimer;
+    this.state.tideReversalWarning = remTide <= 1.5 && remTide > 0;
     if (this.state.tideTimer >= this.state.tideDuration) {
       this.state.tideTimer = 0;
+      this.state.tideReversalWarning = false;
       this.state.tidePhase = this.state.tidePhase === 'flood' ? 'ebb' : 'flood';
       this.state.statusMessage =
         this.state.tidePhase === 'flood'
@@ -253,10 +260,28 @@ export class HerbariumGame {
           : 'Tide Current: EBB phase — pressure flow reversed (←).';
     }
 
+    // Contamination isolation gate timer (auto-vents after 5s)
+    if (!this.state.isolationGateOpen) {
+      this.state.isolationGateTimer -= dt;
+      if (this.state.isolationGateTimer <= 0) {
+        this.state.isolationGateOpen = true;
+        this.state.isolationGateTimer = 0;
+        this.state.statusMessage = 'Isolation Gate auto-vented OPEN.';
+      }
+    }
+
+    // Smooth shared pressure buffer chamber reserve
+    const anySterilizing = this.state.chambers.some((c) => c.state === 'sterilizing');
+    const bufferTarget = anySterilizing ? (this.state.tidePhase === 'flood' ? 168 : 122) : 140;
+    this.state.bufferPressure += (bufferTarget - this.state.bufferPressure) * Math.min(1, dt * 1.4);
+
     // Update autoclave chambers
     let anyChanged = false;
     const tideDir = this.state.tidePhase === 'flood' ? 1 : -1;
     for (const chamber of this.state.chambers) {
+      if (chamber.valve && chamber.valve.lockTimer > 0) {
+        chamber.valve.lockTimer = Math.max(0, chamber.valve.lockTimer - dt);
+      }
       if (chamber.errorFlash && chamber.errorFlash > 0) {
         chamber.errorFlash = Math.max(0, chamber.errorFlash - dt);
       }
@@ -335,6 +360,13 @@ export class HerbariumGame {
       h.y += Math.sin(this.state.time * 2.2 + h.phase) * 14 * dt;
 
       // Check collision with vulnerable (unsealed / misaligned) trays
+      if (!this.state.isolationGateOpen) {
+        // Isolation gate blocks drifting spore clouds near the bench
+        if (h.x > 160 && h.x < 920 && h.y > 460) {
+          this.state.hazards.splice(i, 1);
+          continue;
+        }
+      }
       for (const tray of this.state.trays) {
         if (tray.state === 'archived' || tray.state === 'sterile') continue;
         // Sealed sterilizing chamber protects the tray inside
@@ -644,6 +676,9 @@ export class HerbariumGame {
     chamber.progress = 0;
     chamber.duration = trayInChamber ? trayInChamber.cycleDuration : 4.0;
     chamber.doorOpen = 0;
+    if (chamber.valve) {
+      chamber.valve.lockTimer = 1.2; // brief temporary valve lock on activation
+    }
     this.state.cycles += 1;
     this.state.statusMessage = `${chamber.label} sealed. Sterilizing ${trayInChamber ? trayInChamber.name : 'specimen'}...`;
     this.syncHud();
@@ -671,8 +706,18 @@ export class HerbariumGame {
         const nextIdx = (idx + 1) % this.state.chambers.length;
         this.selectChamber(this.state.chambers[nextIdx].id);
       } else if (key === 'v' && current) {
-        current.valve.toggle();
-        this.state.statusMessage = `${current.label} pressure valve ${current.valve.open ? 'OPEN' : 'CLOSED'}.`;
+        if (!current.valve.toggle()) {
+          this.state.statusMessage = `${current.label} valve is temporarily LOCKED (${current.valve.lockTimer.toFixed(1)}s).`;
+        } else {
+          this.state.statusMessage = `${current.label} pressure valve ${current.valve.open ? 'OPEN' : 'CLOSED'}.`;
+        }
+        this.syncHud();
+      } else if (key === 'g') {
+        this.state.isolationGateOpen = !this.state.isolationGateOpen;
+        this.state.isolationGateTimer = this.state.isolationGateOpen ? 0 : 5.0;
+        this.state.statusMessage = this.state.isolationGateOpen
+          ? 'Contamination Isolation Gate OPEN.'
+          : 'Contamination Isolation Gate SEALED for 5s — blocking spore drift!';
         this.syncHud();
       } else if (key === 'a' && current) {
         current.alignment.toggle();

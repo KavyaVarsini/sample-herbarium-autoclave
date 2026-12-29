@@ -28,6 +28,25 @@ export function renderScene(ctx, state, viewport) {
   drawChambers(ctx, state);
   drawIntakeSlotGuides(ctx);
 
+  // Subtle contamination isolation gate barrier when sealed [G]
+  if (state.isolationGateOpen === false) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(77, 154, 134, 0.12)';
+    ctx.strokeStyle = 'rgba(118, 212, 159, 0.65)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    roundRect(ctx, 172, 526, 738, 120, 12);
+    ctx.fill();
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = PALETTE.clean;
+    ctx.font = '700 10px "Segoe UI", sans-serif';
+    ctx.textAlign = 'right';
+    const rem = Math.max(0, state.isolationGateTimer || 0).toFixed(1);
+    ctx.fillText(`ISOLATION GATE SEALED (${rem}s)`, 902, 518);
+    ctx.restore();
+  }
+
   // Draw trays in layering order (non-dragged first, dragged on top)
   const sortedTrays = [...state.trays].sort((a, b) => {
     if (a.id === state.dragTrayId) return 1;
@@ -161,7 +180,11 @@ function drawPressurePipes(ctx, state) {
   const spacing = 64;
   const offset = ((state.time * 42 * dir) % spacing + spacing) % spacing;
   ctx.save();
-  ctx.strokeStyle = isFlood ? 'rgba(118, 212, 159, 0.85)' : 'rgba(242, 180, 92, 0.85)';
+  ctx.strokeStyle = state.tideReversalWarning
+    ? 'rgba(212, 106, 94, 0.92)'
+    : isFlood
+      ? 'rgba(118, 212, 159, 0.85)'
+      : 'rgba(242, 180, 92, 0.85)';
   ctx.lineWidth = 2;
   for (let x = 215 + offset; x < 1070; x += spacing) {
     ctx.beginPath();
@@ -187,11 +210,25 @@ function drawPressurePipes(ctx, state) {
     ctx.save();
     ctx.translate(v.x, v.y);
     ctx.rotate(v.rotation);
-    ctx.strokeStyle = v.open ? (isPressurized ? PALETTE.active : PALETTE.clean) : PALETTE.danger;
+    ctx.strokeStyle =
+      v.lockTimer > 0
+        ? PALETTE.brassLight
+        : v.open
+          ? isPressurized
+            ? PALETTE.active
+            : PALETTE.clean
+          : PALETTE.danger;
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.arc(0, 0, v.radius - 1, 0, Math.PI * 2);
     ctx.stroke();
+    if (v.lockTimer > 0) {
+      ctx.strokeStyle = PALETTE.danger;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, v.radius + 3, 0, Math.PI * 2);
+      ctx.stroke();
+    }
     // Spokes
     ctx.lineWidth = 1.5;
     ctx.beginPath();
@@ -309,7 +346,8 @@ function drawControlPanel(ctx, state) {
   );
   ctx.fillStyle = 'rgba(166, 185, 176, 0.65)';
   ctx.font = '9px "Segoe UI", sans-serif';
-  ctx.fillText('101–208 kPa', px + pw / 2, py + 102);
+  const buf = state.bufferPressure !== undefined ? Math.round(state.bufferPressure) : 140;
+  ctx.fillText(`BUF: ${buf} kPa`, px + pw / 2, py + 102);
   ctx.restore();
 }
 

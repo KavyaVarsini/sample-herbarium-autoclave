@@ -11,11 +11,14 @@ export class PressureValve {
     this.radius = 11;
     this.open = true; // true = ready to pressurize
     this.rotation = 0;
+    this.lockTimer = 0; // temporary lock in seconds
   }
 
   toggle() {
+    if (this.lockTimer > 0) return false;
     this.open = !this.open;
     this.rotation += Math.PI / 2;
+    return true;
   }
 
   contains(px, py) {
