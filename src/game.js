@@ -58,9 +58,9 @@ export class HerbariumGame {
       hoverChamberId: null,
       tidePhase: 'flood', // 'flood' (forward +) | 'ebb' (reverse -)
       tideTimer: 0,
-      tideDuration: isTriple ? 6.0 : isDual ? 8.0 : isTutorial ? 12.0 : 5.5,
+      tideDuration: isTriple ? 6.0 : isDual ? 8.0 : isTutorial ? 12.0 : 5.0,
       hazards: [],
-      hazardSpawnTimer: isTutorial ? 9999 : isDual ? 2.5 : 2.0,
+      hazardSpawnTimer: isTutorial ? 9999 : isDual ? 2.5 : 1.8,
       levelComplete: false,
       levelFailed: false,
       statusMessage: isTutorial
@@ -69,7 +69,7 @@ export class HerbariumGame {
           ? 'Level 2 (Dual Targets): Sterilize Silver Fern & Glass Orchid with tighter 8s tide cycles and spore drift!'
           : isTriple
             ? 'Level 3 (Triple Trays): Sterilize 3 specimens with 6s tide reversals! Fault limit: 3.'
-            : 'Level ' + level + ': Sterilize and archive all 4 sealed flora trays. Watch out for spore drift!',
+            : 'Level ' + level + ' (Advanced Conservatory): 4 specimens, 5s tide reversals & strict 2-fault limit!',
     };
   }
 
@@ -144,7 +144,8 @@ export class HerbariumGame {
         chamber.temperature = Math.min(125, chamber.temperature + dt * 32);
         // Ramp chamber pressure smoothly toward the player's targetPressure, nudged by tide flow if valve is open
         const diff = chamber.targetPressure - chamber.pressure;
-        const tideDrift = chamber.valve.open ? tideDir * dt * 6 : 0;
+        const unstableBoost = this.state.level >= 4 ? 1.65 : 1.0;
+        const tideDrift = chamber.valve.open ? tideDir * dt * 6 * unstableBoost : 0;
         chamber.pressure += Math.sign(diff) * Math.min(Math.abs(diff), dt * 48) + tideDrift;
         chamber.pressure = Math.max(101, Math.min(208, chamber.pressure));
 
