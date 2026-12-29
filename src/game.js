@@ -27,13 +27,17 @@ export class HerbariumGame {
     this.syncHud();
   }
 
-  createInitialState() {
+  createInitialState(level = 1) {
+    const allTrays = createFloraTrays();
+    const isTutorial = level === 1;
+    const trays = isTutorial ? allTrays.slice(0, 1) : allTrays;
+
     return {
       time: 0,
-      level: 1,
+      level,
       cycles: 0,
       chambers: createChambers(),
-      trays: createFloraTrays(),
+      trays,
       particles: createAmbientParticles(28, WORLD.width, WORLD.height),
       selectedTrayId: null,
       selectedChamberId: 'chamber-1',
@@ -46,9 +50,11 @@ export class HerbariumGame {
       tideTimer: 0,
       tideDuration: 12.0,
       hazards: [],
-      hazardSpawnTimer: 3.0,
-      statusMessage:
-        'Keys: [1-3] Select · [V] Valve · [A] Align · [↑/↓] Pressure · [Enter] Cycle · [R] Reset',
+      hazardSpawnTimer: isTutorial ? 9999 : 3.0,
+      levelComplete: false,
+      statusMessage: isTutorial
+        ? 'Tutorial (Level 1): Drag Silver Fern into Autoclave A, check valve [V] & align [A], then press Seal & Cycle.'
+        : 'Level ' + level + ': Sterilize and archive all 4 sealed flora trays. Watch out for spore drift!',
     };
   }
 
@@ -66,7 +72,12 @@ export class HerbariumGame {
   }
 
   reset() {
-    this.state = this.createInitialState();
+    this.state = this.createInitialState(this.state.level);
+    this.syncHud();
+  }
+
+  nextLevel() {
+    this.state = this.createInitialState(this.state.level + 1);
     this.syncHud();
   }
 
@@ -316,8 +327,14 @@ export class HerbariumGame {
     tray.chamberId = null;
     const archivedCount = this.state.trays.filter((t) => t.state === 'archived').length;
     if (archivedCount === this.state.trays.length) {
-      this.state.statusMessage =
-        'Batch complete! All sealed flora trays are sterile and archived. Press Reset to run again.';
+      this.state.levelComplete = true;
+      if (this.state.level === 1) {
+        this.state.statusMessage =
+          'Level 1 Tutorial Complete! Press [N] to advance to Level 2 (Full Conservatory + Spore Drift) or [R] to replay.';
+      } else {
+        this.state.statusMessage =
+          `Batch ${this.state.level} Complete! All sealed flora trays are sterile and archived. Press [N] for next batch or [R] to reset.`;
+      }
     } else {
       this.state.statusMessage = `Archived ${tray.name}. ${this.state.trays.length - archivedCount} remaining.`;
     }
@@ -470,6 +487,8 @@ export class HerbariumGame {
         }
       } else if (key === 'r') {
         this.reset();
+      } else if (key === 'n' && this.state.levelComplete) {
+        this.nextLevel();
       }
     });
 
